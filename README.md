@@ -7,7 +7,9 @@
 [![docs](https://img.shields.io/badge/astro%20docs-vendored%20mdx%20%2B%20runbooks-000000?style=flat-square&labelColor=000000&color=ff0000)](vendor/astro-docs/manifest.json)
 [![license](https://img.shields.io/github/license/avalonreset/legends-astro?label=license&style=flat-square&labelColor=000000&color=666666)](LICENSE)
 
-**Complete agency Astro lifecycle for coding agents: Day-1 greenfield starter, end-to-end multi-framework, WordPress, Webflow, and HTML to Astro migration engine, two-pass asset localizer, preview-first project scaffolder, Day-2 article-to-live publishing and safe updating, regression manifest gate, Playwright Visual Digital Twin diffing, optional `legends-firecrawl` WAF/SPA pairing, offline official documentation search, and post-build `dist/` parity verification.**
+**`legends-astro` gives coding agents the full Astro lifecycle for client sites: start a new site, migrate an existing one, publish after launch, and check every build for regressions before it ships.**
+
+It migrates Next.js, Nuxt, Gatsby, Vite or Create React App, Docusaurus, Hugo, Jekyll, Eleventy, SvelteKit, WordPress, Webflow and plain HTML sites to Astro. It localizes remote assets in two passes, previews every scaffold before it touches disk, publishes and safely updates articles after launch, and checks the built `dist/` against a regression manifest and a Playwright Visual Digital Twin diff. Offline search of the official Astro docs is built in, and [`legends-firecrawl`](https://github.com/avalonreset/legends-firecrawl) is an optional pairing for sites behind a WAF or a JavaScript shell.
 
 ![Agent Handoff](assets/cards/r1/slot-1-agent-handoff.svg)
 
@@ -19,14 +21,23 @@ Install or update legends-astro via cto-legends (https://github.com/avalonreset/
 
 ## Why `legends-astro` exists
 
-Prompting an unguided coding agent to "migrate our Next.js, Nuxt, Gatsby, Hugo, Jekyll, WordPress, Webflow, or HTML site to Astro" routinely breaks search equity, visual styling, and client interactivity in predictable ways:
+Ask an unguided coding agent to "migrate our Next.js, Nuxt, Gatsby, Hugo, Jekyll, WordPress, Webflow, or HTML site to Astro" and search equity, styling and client interactivity break in four predictable ways:
 
 1. **Outdated Astro Content Collections syntax and blind component hydration:** Frontier models default to stale content config paths (`src/content/config.ts`, `type: 'content'`, and `entry.slug`), guess which components need `client:*` hydration versus zero-JS `.astro`, miss `NEXT_PUBLIC_*` / `VITE_*` / `NUXT_PUBLIC_*` to `PUBLIC_*` env var renames, and overlook framework-specific traps (`next/image`, `gatsby-plugin-image`, Hugo shortcodes, Jekyll Liquid).
 2. **Broken remote CDN assets, SRI hashes, WAF blocks, and empty SPA shells:** Naive scrapers silently ingest Cloudflare challenge pages or empty `<div id="root"></div>` shells, keep hotlinking origin CDNs, leave stale `integrity="..."` attributes on localized scripts/stylesheets, miss CSS `@import` and `url(...)` fonts, or ship `/cdn-cgi/l/email-protection` links and live analytics trackers onto staging.
 3. **Silent route-shape drift, draft leaks, and visual regressions:** Casual rewrites drop redirects (`vercel.json`, `netlify.toml`, `next.config.*`, `_redirects`), alter trailing slashes (`/page.html` vs `/page/index.html`), drop `<link rel="canonical">` or JSON-LD `@type` blocks, omit `draft !== true` filters in `getStaticPaths()`, delete client-JS DOM `id` attributes, or introduce horizontal overflow and missing fonts.
 4. **Unsafe Day-2 edits after launch:** Publishing by hand renames slugs without `301` redirects, resets original `pubDate` on updates, leaks drafts or future-dated posts, uploads unvalidated images, or deletes routes and canonicals with no baseline diff to catch the loss before deploy.
 
-`legends-astro` gives your coding agent a **contract-locked agency lifecycle: Day-1 starter, migration, asset localization, Day-2 publishing, regression gating, and Visual Digital Twin proof**. Start greenfield client sites with `init` or `scaffold --mode starter`; audit source repositories across Next.js, Nuxt, Gatsby, Vite/CRA, Docusaurus, Hugo, Jekyll, Eleventy, and SvelteKit with `source-audit`; capture live sites (with automatic WAF/JS-SPA fallback recommendations to optional [`legends-firecrawl`](https://github.com/avalonreset/legends-firecrawl)) with `capture`; localize HTML + CSS assets with `vendor-assets`; scaffold clone, editorial, or starter Astro projects preview-first with `scaffold`; publish, update, and safely rename articles with `post`; verify `dist/` mechanically and gate Day-2 regressions with `verify-build --baseline`; and prove rendered parity with `twin` and `twin-diff`.
+`legends-astro` turns each of those into a checked step, and the commands map to the job:
+
+- **Start a new client site:** `init` or `scaffold --mode starter`
+- **Audit a source repository** (Next.js, Nuxt, Gatsby, Vite/CRA, Docusaurus, Hugo, Jekyll, Eleventy, SvelteKit): `source-audit`
+- **Capture a live site:** `capture`, which recommends optional [`legends-firecrawl`](https://github.com/avalonreset/legends-firecrawl) when it meets a WAF or a JavaScript-only shell
+- **Localize HTML and CSS assets:** `vendor-assets`
+- **Scaffold a clone, editorial or starter project, preview first:** `scaffold`
+- **Publish, update and safely rename articles:** `post`
+- **Verify `dist/` and gate Day-2 regressions:** `verify-build --baseline`
+- **Prove rendered parity:** `twin` and `twin-diff`
 
 ## Ask in plain english
 
@@ -201,9 +212,9 @@ MIT License. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOT
 
 ## Start here
 
-Paste the [agent handoff block](#top) at the top of this page into your coding agent, let it wire the `cto-legends` router skill, and speak your task in plain English.
+Paste the [agent handoff block](#top) at the top of this page into your coding agent, let it wire the `cto-legends` router skill, and say what you have: a site to migrate, a new client site to start, or an article to publish.
 
-Running a company and not a terminal? Founders and operators who want this way of working applied directly to their own business stack have one route: message Avalon Reset at [cto-legends.com/dm](https://cto-legends.com/dm) or start with a 48-hour diagnostic at [cto-legends.com/home#home-offer](https://cto-legends.com/home#home-offer). The desk is async, so the conversation starts the moment you write and nobody forces you onto a sales call.
+Running a business and not a terminal? Message Avalon Reset at [cto-legends.com/dm](https://cto-legends.com/dm) by text or voice note. It is free, and it goes straight to his desk. If you already know you want your own stack looked at, the $1,024 business intelligence plan is a written diagnosis with the evidence behind every call, plus a 10-15 minute recorded walkthrough of what to cut, fix and automate first, within 48 hours of getting your details. It is on [cto-legends.com/home#home-offer](https://cto-legends.com/home#home-offer).
 
 <p align="center"><a href="https://cto-legends.com/dm"><img src="assets/cards/r1/slot-7-message-avalon-reset.svg" width="100%" alt="Want this way of working applied to your own stack? Message Avalon Reset at cto-legends.com/dm"></a></p>
 
