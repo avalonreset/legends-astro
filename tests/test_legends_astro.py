@@ -20,7 +20,7 @@ class TestLegendsAstro(unittest.TestCase):
     def test_identity_and_knowledge_pack(self) -> None:
         self.assertEqual(MODULE_NAME, "legends-astro")
         self.assertEqual(LEGACY_ALIAS, "legends-astro-kit")
-        self.assertEqual(__version__, "0.4.0")
+        self.assertEqual(__version__, "0.4.1")
         pack = verify_knowledge_pack(MODULE_ROOT)
         self.assertTrue(pack["ok"], f"Knowledge pack errors: {pack.get('errors')}")
         self.assertGreaterEqual(pack["fileCount"], 10)
@@ -164,9 +164,11 @@ class TestLegendsAstro(unittest.TestCase):
             self.assertIn("[docs link](https://example.com/docs)", launch_md)
             self.assertIn("`astro build`", launch_md)
             self.assertIn("- First item", launch_md)
-            self.assertTrue((project_dir / "public" / "_redirects").is_file())
-            redirects_txt = (project_dir / "public" / "_redirects").read_text(encoding="utf-8")
-            self.assertIn("/launch-post /launch-post/ 301", redirects_txt)
+            # Slash-only variants (/launch-post -> /launch-post/) are left to the host's trailing-slash
+            # handling: as _redirects rules they are self-loops that verify-build rejects.
+            redirects_path = project_dir / "public" / "_redirects"
+            redirects_txt = redirects_path.read_text(encoding="utf-8") if redirects_path.is_file() else ""
+            self.assertNotIn("/launch-post /launch-post/ 301", redirects_txt)
 
             # Simulate a leaky build that accidentally emitted the draft route
             leaky_dist = project_dir / "dist"

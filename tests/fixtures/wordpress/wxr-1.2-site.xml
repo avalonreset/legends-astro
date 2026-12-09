@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Synthetic WordPress WXR 1.2 export for hermetic legends-astro tests. Not a real site. -->
+<rss version="2.0"
+    xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+    xmlns:content="http://purl.org/rss/1.0/modules/content/"
+    xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+    <title>Fixture Bakery</title>
+    <link>https://fixture-bakery.example</link>
+    <wp:wxr_version>1.2</wp:wxr_version>
+    <wp:base_site_url>https://fixture-bakery.example</wp:base_site_url>
+    <wp:base_blog_url>https://fixture-bakery.example</wp:base_blog_url>
+
+    <item>
+        <title>Hero Croissant</title>
+        <link>https://fixture-bakery.example/hero-croissant/</link>
+        <guid isPermaLink="false">https://fixture-bakery.example/wp-content/uploads/2024/03/hero-croissant.jpg</guid>
+        <wp:post_id>101</wp:post_id>
+        <wp:post_name>hero-croissant</wp:post_name>
+        <wp:status>inherit</wp:status>
+        <wp:post_type>attachment</wp:post_type>
+        <wp:attachment_url>https://fixture-bakery.example/wp-content/uploads/2024/03/hero-croissant.jpg</wp:attachment_url>
+    </item>
+
+    <item>
+        <title>Home</title>
+        <link>https://fixture-bakery.example/</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<!-- wp:heading {"level":1} --><h1>Welcome to Fixture Bakery</h1><!-- /wp:heading --><!-- wp:paragraph --><p>Fresh bread daily.</p><!-- /wp:paragraph -->]]></content:encoded>
+        <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+        <wp:post_id>2</wp:post_id>
+        <wp:post_date><![CDATA[2024-01-01 09:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[home]]></wp:post_name>
+        <wp:status><![CDATA[publish]]></wp:status>
+        <wp:post_type><![CDATA[page]]></wp:post_type>
+    </item>
+
+    <item>
+        <title>About Us</title>
+        <link>https://fixture-bakery.example/about-us/</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<h2>Our story</h2><p>Since 1999 we have baked with <strong>stone-ground</strong> flour.</p>]]></content:encoded>
+        <excerpt:encoded><![CDATA[Family bakery since 1999.]]></excerpt:encoded>
+        <wp:post_id>3</wp:post_id>
+        <wp:post_date><![CDATA[2024-01-02 09:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[about-us]]></wp:post_name>
+        <wp:status><![CDATA[publish]]></wp:status>
+        <wp:post_type><![CDATA[page]]></wp:post_type>
+        <wp:postmeta>
+            <wp:meta_key><![CDATA[_yoast_wpseo_title]]></wp:meta_key>
+            <wp:meta_value><![CDATA[About Fixture Bakery | Family Bakers]]></wp:meta_value>
+        </wp:postmeta>
+        <wp:postmeta>
+            <wp:meta_key><![CDATA[_yoast_wpseo_metadesc]]></wp:meta_key>
+            <wp:meta_value><![CDATA[Meet the family behind Fixture Bakery.]]></wp:meta_value>
+        </wp:postmeta>
+    </item>
+
+    <item>
+        <title>Spring Menu Launch</title>
+        <link>https://fixture-bakery.example/2024/03/spring-menu-launch/</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<p>Our spring menu is here.</p>
+[caption id="attachment_101" align="aligncenter" width="800"]<img src="https://fixture-bakery.example/wp-content/uploads/2024/03/hero-croissant.jpg" alt="Hero croissant" width="800" height="600" /> The hero croissant[/caption]
+<p>Order ahead below.</p>
+[contact-form-7 id="42" title="Order form"]
+[gallery ids="101,102"]]]></content:encoded>
+        <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+        <wp:post_id>10</wp:post_id>
+        <wp:post_date><![CDATA[2024-03-01 10:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[spring-menu-launch]]></wp:post_name>
+        <wp:status><![CDATA[publish]]></wp:status>
+        <wp:post_type><![CDATA[post]]></wp:post_type>
+        <category domain="category" nicename="news"><![CDATA[News]]></category>
+        <category domain="post_tag" nicename="pastry"><![CDATA[Pastry]]></category>
+        <category domain="post_tag" nicename="seasonal"><![CDATA[Seasonal]]></category>
+        <category domain="product_cat" nicename="croissants"><![CDATA[Croissants]]></category>
+        <wp:postmeta>
+            <wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+            <wp:meta_value><![CDATA[101]]></wp:meta_value>
+        </wp:postmeta>
+        <wp:postmeta>
+            <wp:meta_key><![CDATA[rank_math_description]]></wp:meta_key>
+            <wp:meta_value><![CDATA[Spring pastries, seasonal croissants and pre-orders.]]></wp:meta_value>
+        </wp:postmeta>
+    </item>
+
+    <item>
+        <title>Café Crème Guide</title>
+        <link>https://fixture-bakery.example/caf%c3%a9-cr%c3%a8me/</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<p>How we pull a café crème.</p>]]></content:encoded>
+        <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+        <wp:post_id>11</wp:post_id>
+        <wp:post_date><![CDATA[2024-03-05 10:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[caf%c3%a9-cr%c3%a8me]]></wp:post_name>
+        <wp:status><![CDATA[publish]]></wp:status>
+        <wp:post_type><![CDATA[post]]></wp:post_type>
+    </item>
+
+    <item>
+        <title>パンの日</title>
+        <link>https://fixture-bakery.example/%e3%83%91%e3%83%b3%e3%81%ae%e6%97%a5/</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<p>毎月12日はパンの日です。</p>]]></content:encoded>
+        <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+        <wp:post_id>12</wp:post_id>
+        <wp:post_date><![CDATA[2024-03-12 10:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[%e3%83%91%e3%83%b3%e3%81%ae%e6%97%a5]]></wp:post_name>
+        <wp:status><![CDATA[publish]]></wp:status>
+        <wp:post_type><![CDATA[post]]></wp:post_type>
+    </item>
+
+    <item>
+        <title>Unreleased Wholesale Pricing</title>
+        <link>https://fixture-bakery.example/?p=13</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<p>FIXTURE-CONFIDENTIAL wholesale price list.</p>]]></content:encoded>
+        <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+        <wp:post_id>13</wp:post_id>
+        <wp:post_date><![CDATA[2024-03-20 10:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[]]></wp:post_name>
+        <wp:status><![CDATA[draft]]></wp:status>
+        <wp:post_type><![CDATA[post]]></wp:post_type>
+    </item>
+
+    <item>
+        <title>Summer Menu Teaser</title>
+        <link>https://fixture-bakery.example/2030/06/summer-menu-teaser/</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<p>Coming soon.</p>]]></content:encoded>
+        <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+        <wp:post_id>14</wp:post_id>
+        <wp:post_date><![CDATA[2030-06-01 10:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[summer-menu-teaser]]></wp:post_name>
+        <wp:status><![CDATA[future]]></wp:status>
+        <wp:post_type><![CDATA[post]]></wp:post_type>
+    </item>
+
+    <item>
+        <title>Staff Handbook</title>
+        <link>https://fixture-bakery.example/staff-handbook/</link>
+        <dc:creator><![CDATA[baker]]></dc:creator>
+        <content:encoded><![CDATA[<p>Private staff notes.</p>]]></content:encoded>
+        <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+        <wp:post_id>15</wp:post_id>
+        <wp:post_date><![CDATA[2024-02-01 10:00:00]]></wp:post_date>
+        <wp:post_name><![CDATA[staff-handbook]]></wp:post_name>
+        <wp:status><![CDATA[private]]></wp:status>
+        <wp:post_type><![CDATA[page]]></wp:post_type>
+    </item>
+
+    <item>
+        <title>Menu</title>
+        <link>https://fixture-bakery.example/?p=50</link>
+        <wp:post_id>50</wp:post_id>
+        <wp:post_name><![CDATA[menu]]></wp:post_name>
+        <wp:status><![CDATA[publish]]></wp:status>
+        <wp:post_type><![CDATA[nav_menu_item]]></wp:post_type>
+    </item>
+</channel>
+</rss>

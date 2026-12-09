@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Synthetic WXR 1.2 export where SEO plugin titles use replacement-variable templates. Not a real site. -->
+<rss version="2.0"
+    xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+    xmlns:content="http://purl.org/rss/1.0/modules/content/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+    <title>Template Vars Fixture</title>
+    <item>
+        <title>Sourdough Basics</title>
+        <link>https://template-fixture.example/sourdough-basics/</link>
+        <content:encoded><![CDATA[<p>Feed your starter.</p>]]></content:encoded>
+        <wp:post_id>20</wp:post_id>
+        <wp:post_name>sourdough-basics</wp:post_name>
+        <wp:status>publish</wp:status>
+        <wp:post_type>post</wp:post_type>
+        <wp:postmeta>
+            <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+            <wp:meta_value><![CDATA[%%title%% %%sep%% %%sitename%%]]></wp:meta_value>
+        </wp:postmeta>
+    </item>
+    <item>
+        <title>Rye Explained</title>
+        <link>https://template-fixture.example/rye-explained/</link>
+        <content:encoded><![CDATA[<p>Rye is different.</p>]]></content:encoded>
+        <wp:post_id>21</wp:post_id>
+        <wp:post_name>rye-explained</wp:post_name>
+        <wp:status>publish</wp:status>
+        <wp:post_type>post</wp:post_type>
+        <wp:postmeta>
+            <wp:meta_key>rank_math_title</wp:meta_key>
+            <wp:meta_value><![CDATA[%title% %sep% %sitename%]]></wp:meta_value>
+        </wp:postmeta>
+    </item>
+</channel>
+</rss>

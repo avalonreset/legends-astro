@@ -1,0 +1,61 @@
+[
+  {
+    "id": 10,
+    "date": "2024-03-01T10:00:00",
+    "slug": "spring-menu-launch",
+    "status": "publish",
+    "type": "post",
+    "link": "https://fixture-bakery.example/2024/03/spring-menu-launch/",
+    "title": {"rendered": "Spring Menu &#8211; Launch"},
+    "content": {"rendered": "<p>Our spring menu is here.</p>\n<figure class=\"wp-block-image\"><img src=\"https://fixture-bakery.example/wp-content/uploads/2024/03/hero-croissant.jpg\" alt=\"Hero croissant\"/></figure>\n<p>[contact-form-7 id=\"42\" title=\"Order form\"]</p>"},
+    "excerpt": {"rendered": "<p>Spring pastries and seasonal croissants.</p>\n"},
+    "yoast_head_json": {
+      "title": "Spring Menu Launch | Fixture Bakery",
+      "description": "Spring pastries, seasonal croissants and pre-orders.",
+      "canonical": "https://fixture-bakery.example/2024/03/spring-menu-launch/",
+      "og_image": [{"url": "https://fixture-bakery.example/wp-content/uploads/2024/03/og-spring.jpg"}],
+      "schema": {"@context": "https://schema.org", "@graph": [{"@type": "Article", "headline": "Spring Menu Launch"}]}
+    },
+    "_embedded": {
+      "author": [{"name": "Fixture Baker"}],
+      "wp:featuredmedia": [{"source_url": "https://fixture-bakery.example/wp-content/uploads/2024/03/hero-croissant.jpg"}],
+      "wp:term": [
+        [{"taxonomy": "category", "name": "News"}],
+        [{"taxonomy": "post_tag", "name": "Pastry"}, {"taxonomy": "post_tag", "name": "Seasonal"}]
+      ]
+    }
+  },
+  {
+    "id": 11,
+    "date": "2024-03-05T10:00:00",
+    "slug": "caf%c3%a9-cr%c3%a8me",
+    "status": "publish",
+    "type": "post",
+    "link": "https://fixture-bakery.example/caf%c3%a9-cr%c3%a8me/",
+    "title": {"rendered": "Caf&eacute; Cr&egrave;me Guide"},
+    "content": {"rendered": "<p>How we pull a caf&eacute; cr&egrave;me.</p>"},
+    "excerpt": {"rendered": "<p>It&#8217;s all about the crema &hellip;</p>\n"}
+  },
+  {
+    "id": 13,
+    "date": "2024-03-20T10:00:00",
+    "slug": "",
+    "status": "draft",
+    "type": "post",
+    "link": "https://fixture-bakery.example/?p=13",
+    "title": {"rendered": "Unreleased Wholesale Pricing"},
+    "content": {"rendered": "<p>FIXTURE-CONFIDENTIAL wholesale price list.</p>"},
+    "excerpt": {"rendered": ""}
+  },
+  {
+    "id": 3,
+    "date": "2024-01-02T09:00:00",
+    "slug": "about-us",
+    "status": "publish",
+    "type": "page",
+    "link": "https://fixture-bakery.example/about-us/",
+    "title": {"rendered": "About Us"},
+    "content": {"rendered": "<h2>Our story</h2><p>Since 1999.</p>"},
+    "excerpt": {"rendered": "<p>Family bakery since 1999.</p>\n"}
+  }
+]

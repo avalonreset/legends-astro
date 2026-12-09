@@ -29,6 +29,7 @@ from .capture import (
 from .framework_audit import audit_framework_repo, detect_framework_repo
 from .net_safety import (
     MAX_XML_BYTES,
+    _redirect_loop_key,
     assert_path_within,
     canonicalize_route,
     format_safe_redirect_rule,
@@ -1114,21 +1115,288 @@ def _audit_html_tree(src: Path, base_url: str | None) -> dict[str, Any]:
     }
 
 
+# "Plain" permalink query vars. ?p= / ?page_id= / ?attachment_id= are never used by pretty permalinks.
+_WP_PLAIN_PERMALINK_QUERY_RE = re.compile(r"(?:^|&)(?:p|page_id|attachment_id)=\d+(?:&|$)")
+# Yoast replacement vars are %%name%%; Rank Math vars are %name% or %name(arg)%.
+_WP_SEO_TEMPLATE_VAR_RE = re.compile(r"%%[A-Za-z0-9_]+%%|%[A-Za-z0-9_]+(?:\([^%()]*\))?%")
+# Yoast and Rank Math both default the title separator to "-"; the real setting lives in wp_options, not in WXR.
+_WP_DEFAULT_TITLE_SEP = "-"
+_WP_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$")
+_WP_UNPUBLISHED_ROUTE_PREFIX = "/_wp-unpublished/"
+_WP_NS_RE = re.compile(r"\{(http://wordpress\.org/export/1\.\d+/)\}")
+
+
+def _wp_dir_path(path: str) -> str:
+    """Normalize a WP URL path to a directory path ('/', '/blog/'), dropping a trailing index.php."""
+    p = path or "/"
+    if p.endswith("/index.php"):
+        p = p[: -len("index.php")]
+    if not p.endswith("/"):
+        p += "/"
+    return "/" + p.lstrip("/")
+
+
+def _wp_is_plain_link(parsed: Any, home_path: str) -> bool:
+    """True when a WP permalink is a "Plain" query link (?page_id=7, ?p=9, ?portfolio=slug) rather than a path."""
+    query = parsed.query or ""
+    if not query:
+        return False
+    return bool(_WP_PLAIN_PERMALINK_QUERY_RE.search(query)) or _wp_dir_path(parsed.path) == home_path
+
+
+_WP_SEG_SEPARATOR_RE = re.compile(r"(?i)%2f|%5c|[/\\]")
+_WP_CTRL_RE = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]")
+
+
+def _wp_slug_segment(slug: str) -> str:
+    """A WP post_name as one safe route segment (no literal or percent-encoded '/' or '\\', no dot segments).
+
+    Legitimate percent-encoded UTF-8 slugs (caf%c3%a9) are kept; a segment that decodes to '', '.', '..' or to
+    control characters is rejected so it can never reach slugParam or a build path.
+    """
+    seg = _WP_CTRL_RE.sub("", slug or "").strip().strip("/")
+    seg = _WP_SEG_SEPARATOR_RE.sub("-", seg)
+    decoded = urllib.parse.unquote(seg)
+    if _WP_CTRL_RE.search(decoded) or decoded.strip() in ("", ".", ".."):
+        return ""
+    return seg
+
+
+def _wp_safe_id(raw: Any) -> str:
+    """A WP post/parent ID reduced to [A-Za-z0-9_-] so it is safe inside a route suffix."""
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", str(raw or "").strip()).strip("-")
+
+
+def _wp_line(raw: Any) -> str:
+    """A single-line display string: entities decoded, all Unicode whitespace (incl. U+2028/U+2029/U+0085) collapsed."""
+    return re.sub(r"\s+", " ", html.unescape(str(raw or ""))).strip()
+
+
+def _wp_parent_segments(post_id: str, tree: dict[str, tuple[str, str]]) -> list[str] | None:
+    """Ancestor slug segments for a hierarchical page (root first), or None when an ancestor has no slug."""
+    segs: list[str] = []
+    seen = {post_id}
+    parent = tree.get(post_id, ("", "0"))[1]
+    while parent and parent != "0" and parent in tree:
+        if parent in seen or len(segs) >= 32:
+            return None
+        seen.add(parent)
+        seg = _wp_slug_segment(tree[parent][0])
+        if not seg:
+            return None
+        segs.insert(0, seg)
+        parent = tree[parent][1]
+    return segs
+
+
+def _wp_raw_route(
+    link: str,
+    slug: str,
+    post_id: str,
+    *,
+    published: bool,
+    home_path: str = "/",
+    tree: dict[str, tuple[str, str]] | None = None,
+) -> tuple[str, bool]:
+    """Raw route for a WP item plus whether its permalink was a Plain query link.
+
+    Pretty permalinks keep their path. Plain links (and link-less items) route by slug under the
+    site's home path, nesting hierarchical pages under their parents' slugs. Never-published items
+    without a slug get a per-ID route so they cannot claim the homepage.
+    """
+    parsed = urlparse(link) if link else None
+    is_plain = bool(parsed) and _wp_is_plain_link(parsed, home_path)
+    if parsed and parsed.path and not is_plain:
+        return parsed.path, False
+    prefix = _wp_dir_path(parsed.path) if (parsed and is_plain) else home_path
+    seg = _wp_slug_segment(slug)
+    if seg:
+        parents = _wp_parent_segments(post_id, tree) if (tree and post_id) else []
+        return prefix + "/".join([*(parents or []), seg]) + "/", is_plain
+    if not published and post_id:
+        return f"{_WP_UNPUBLISHED_ROUTE_PREFIX}{post_id}/", is_plain
+    return prefix, is_plain
+
+
+def _wp_plain_canonical(link: str, route: str, published: bool) -> str | None:
+    """Canonical for a Plain-permalink item: its new route on the source origin (never the ?page_id= URL)."""
+    parsed = urlparse(link) if link else None
+    if not published or not parsed or not parsed.scheme or not parsed.netloc:
+        return None
+    if route.startswith(_WP_UNPUBLISHED_ROUTE_PREFIX):
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}{route}"
+
+
+_WP_SEO_META_KEYS = frozenset(
+    {
+        "_yoast_wpseo_metadesc",
+        "rank_math_description",
+        "_aioseo_description",
+        "_yoast_wpseo_title",
+        "rank_math_title",
+        "_aioseo_title",
+    }
+)
+
+
+def _wp_plain_text(fragment: str) -> str:
+    """HTML fragment -> plain text with entities decoded and whitespace collapsed."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^<>]+>", "", fragment or ""))).strip()
+
+
+def _expand_wp_seo_template(value: str, ctx: dict[str, str]) -> str | None:
+    """Expand Yoast (%%var%%) / Rank Math (%var%) replacement variables.
+
+    Returns the value unchanged when it has no variables, the expanded text when every variable is
+    known, and None when any variable cannot be resolved offline (the caller falls back to raw data).
+    """
+    if not _WP_SEO_TEMPLATE_VAR_RE.search(value):
+        return value
+    unknown = False
+
+    def _sub(m: re.Match[str]) -> str:
+        nonlocal unknown
+        name = m.group(0).strip("%").split("(", 1)[0].lower()
+        if name in ctx:
+            return ctx[name]
+        unknown = True
+        return ""
+
+    out = _WP_SEO_TEMPLATE_VAR_RE.sub(_sub, value)
+    if unknown:
+        return None
+    sep = re.escape(ctx.get("sep", _WP_DEFAULT_TITLE_SEP))
+    out = re.sub(r"\s+", " ", out).strip()
+    out = re.sub(rf"(?:\s*{sep}\s*){{2,}}", f" {ctx.get('sep', _WP_DEFAULT_TITLE_SEP)} ", out)
+    out = re.sub(rf"^(?:{sep}\s*)+|(?:\s*{sep})+$", "", out).strip()
+    return out or None
+
+
+def _wp_seo_ctx(*, title: str | None, sitename: str, sitedesc: str, excerpt: str, categories: list[str]) -> dict[str, str]:
+    first_cat = categories[0] if categories else ""
+    return {
+        "title": title or "",
+        "sitename": sitename,
+        "sitedesc": sitedesc,
+        "sep": _WP_DEFAULT_TITLE_SEP,
+        "excerpt": excerpt,
+        "excerpt_only": excerpt,
+        "category": first_cat,
+        "primary_category": first_cat,
+        "page": "",
+        "pagenumber": "",
+        "pagetotal": "",
+    }
+
+
+def _wp_resolve_route_collisions(pages: list[dict[str, Any]], post_ids: list[str]) -> list[dict[str, Any]]:
+    """Give every WP item a distinct route. The first published item keeps a contested route; the rest move to
+    '<route>-<post_id>/' (deterministic). Returns one record per moved item."""
+    # Group by route identity (slash/encoding-insensitive) so '/about' and '/about/' contest the same route.
+    groups: dict[str, list[int]] = {}
+    for i, page in enumerate(pages):
+        groups.setdefault(_redirect_loop_key(page["route"]), []).append(i)
+    taken = set(groups)
+    next_n: dict[tuple[str, str], int] = {}
+    moved: list[dict[str, Any]] = []
+    for idxs in groups.values():
+        if len(idxs) < 2:
+            continue
+        keeper = next((i for i in idxs if pages[i].get("status") == "publish"), idxs[0])
+        for i in idxs:
+            if i == keeper:
+                continue
+            route = pages[i]["route"]
+            orig_slug = pages[i].get("slug")
+            suffix = _wp_safe_id(post_ids[i]) or str(i)
+            stem = route.rstrip("/") or "/" + (_wp_slug_segment(str(orig_slug or "")) or "wp-item")
+            n = next_n.get((stem, suffix), 1)
+            while True:
+                candidate = canonicalize_route(f"{stem}-{suffix}/" if n == 1 else f"{stem}-{suffix}-{n}/")
+                n += 1
+                if _redirect_loop_key(candidate) not in taken:
+                    break
+            next_n[(stem, suffix)] = n
+            taken.add(_redirect_loop_key(candidate))
+            pages[i]["route"] = candidate
+            pages[i]["alternateRoutes"] = [candidate.rstrip("/")]
+            pages[i]["urlShape"] = "directory"
+            # The moved item must not keep the keeper's slug, or it would claim the keeper's content filename.
+            pages[i]["slug"] = candidate.rstrip("/").rsplit("/", 1)[-1]
+            moved.append({"route": route, "keptSlug": pages[keeper].get("slug"), "slug": orig_slug, "movedTo": candidate})
+    return moved
+
+
+def _normalize_wp_pub_date(raw: Any) -> str | None:
+    """WP post_date ('2024-03-01 09:30:00') or REST date -> ISO 8601 that z.coerce.date() parses on every runtime.
+
+    Returns None for empty, zeroed ('0000-00-00 00:00:00') or malformed dates so a bad value can never fail the
+    Astro content schema.
+    """
+    m = _WP_DATE_RE.match(str(raw or "").strip())
+    if not m:
+        return None
+    year, month, day, hh, mm, ss, tz = m.groups()
+    try:
+        datetime(int(year), int(month), int(day), int(hh or 0), int(mm or 0), int(ss or 0))
+    except ValueError:
+        return None
+    if int(year) < 1:
+        return None
+    if hh is None:
+        return f"{year}-{month}-{day}"
+    return f"{year}-{month}-{day}T{hh}:{mm}:{ss or '00'}{tz or ''}"
+
+
+def _finalize_wp_routes(
+    pages: list[dict[str, Any]], post_ids: list[str], plain_links: list[str | None]
+) -> list[dict[str, Any]]:
+    """De-duplicate routes, then point Plain-permalink canonicals at the item's new route."""
+    moved = _wp_resolve_route_collisions(pages, post_ids)
+    for page, plain_link in zip(pages, plain_links):
+        if plain_link is not None:
+            page["canonical"] = _wp_plain_canonical(plain_link, page["route"], page.get("status") == "publish")
+    return moved
+
+
+def _wp_export_ns(root: ET.Element) -> str:
+    for el in root.iter():
+        tag = el.tag if isinstance(el.tag, str) else ""
+        m = _WP_NS_RE.match(tag)
+        if m:
+            return m.group(1)
+    return "http://wordpress.org/export/1.2/"
+
+
 def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
     root = _safe_parse_xml(src)
+    wp_ns = _wp_export_ns(root)
     ns = {
-        "wp": "http://wordpress.org/export/1.2/",
+        "wp": wp_ns,
         "content": "http://purl.org/rss/1.0/modules/content/",
-        "excerpt": "http://wordpress.org/export/1.2/excerpt/",
+        "excerpt": wp_ns + "excerpt/",
         "dc": "http://purl.org/dc/elements/1.1/",
     }
     channel = root.find("channel")
     items = channel.findall("item") if channel is not None else root.findall(".//item")
 
-    # Pass 1: collect attachment ID -> URL for _thumbnail_id resolution
+    home_link = (channel.findtext("link") if channel is not None else "") or ""
+    home_path = _wp_dir_path(urlparse(home_link.strip()).path) if home_link.strip() else "/"
+    sitename = _wp_line(channel.findtext("title") if channel is not None else "")
+    sitedesc = _wp_line(channel.findtext("description") if channel is not None else "")
+
+    # Pass 1: collect attachment ID -> URL for _thumbnail_id resolution, and the page tree for Plain routes
     attachments: dict[str, str] = {}
+    tree: dict[str, tuple[str, str]] = {}
     for item in items:
         post_type = (item.findtext("wp:post_type", default="post", namespaces=ns) or "post").strip()
+        item_id = _wp_safe_id(item.findtext("wp:post_id", default="", namespaces=ns))
+        if item_id and post_type not in _WP_SKIP_POST_TYPES:
+            tree[item_id] = (
+                (item.findtext("wp:post_name", default="", namespaces=ns) or "").strip(),
+                _wp_safe_id(item.findtext("wp:post_parent", default="0", namespaces=ns)) or "0",
+            )
         if post_type == "attachment":
             att_id = (item.findtext("wp:post_id", default="", namespaces=ns) or "").strip()
             att_url = (
@@ -1139,7 +1407,9 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
                 attachments[att_id] = att_url
 
     pages: list[dict[str, Any]] = []
-    triage_inputs: list[dict[str, Any]] = []
+    bodies: list[str] = []
+    post_ids: list[str] = []
+    plain_links: list[str | None] = []
     post_types_seen: set[str] = set()
     draft_count = 0
     pub_count = 0
@@ -1157,14 +1427,14 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
         else:
             pub_count += 1
 
-        raw_title = (item.findtext("title") or "").strip() or None
+        raw_title = _wp_line(item.findtext("title")) or None
         seo_title: str | None = None
         link = (item.findtext("link") or "").strip()
         slug = (item.findtext("wp:post_name", default="", namespaces=ns) or "").strip()
-        pub_date = (item.findtext("wp:post_date", default="", namespaces=ns) or "").strip()
-        author = (item.findtext("dc:creator", default="", namespaces=ns) or "").strip() or None
+        pub_date = _normalize_wp_pub_date(item.findtext("wp:post_date", default="", namespaces=ns))
+        author = _wp_line(item.findtext("dc:creator", default="", namespaces=ns)) or None
         body_html = item.findtext("content:encoded", default="", namespaces=ns) or ""
-        excerpt = (item.findtext("excerpt:encoded", default="", namespaces=ns) or "").strip()
+        excerpt = _wp_plain_text(item.findtext("excerpt:encoded", default="", namespaces=ns) or "")
 
         categories: list[str] = []
         tags: list[str] = []
@@ -1187,15 +1457,23 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
 
         meta_desc = excerpt or None
         thumbnail_id: str | None = None
+        seo_ctx = _wp_seo_ctx(
+            title=raw_title, sitename=sitename, sitedesc=sitedesc, excerpt=excerpt, categories=categories
+        )
         for pm in item.findall("wp:postmeta", namespaces=ns):
             key = (pm.findtext("wp:meta_key", default="", namespaces=ns) or "").strip()
             val = (pm.findtext("wp:meta_value", default="", namespaces=ns) or "").strip()
             if not val:
                 continue
+            if key in _WP_SEO_META_KEYS:
+                # SEO plugin meta is stored HTML-escaped (caf&eacute;); decode before it reaches frontmatter.
+                val = _wp_plain_text(val)
             if key in ("_yoast_wpseo_metadesc", "rank_math_description", "_aioseo_description"):
-                meta_desc = val
+                # Templated descriptions resolve offline or fall back to the excerpt.
+                meta_desc = _expand_wp_seo_template(val, seo_ctx) or meta_desc
             elif key in ("_yoast_wpseo_title", "rank_math_title", "_aioseo_title"):
-                seo_title = val
+                # Templated titles (%%title%% %%sep%% %%sitename%%) are expanded, never copied literally.
+                seo_title = _expand_wp_seo_template(val, seo_ctx)
             elif key == "_thumbnail_id":
                 thumbnail_id = val
 
@@ -1203,10 +1481,15 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
         effective_title = seo_title or raw_title
         featured_image = attachments.get(thumbnail_id) if thumbnail_id else None
 
-        parsed_link = urlparse(link) if link else None
-        raw_route = parsed_link.path if (parsed_link and parsed_link.path) else (f"/{slug}/" if slug else "/")
+        post_id = _wp_safe_id(item.findtext("wp:post_id", default="", namespaces=ns))
+        raw_route, is_plain = _wp_raw_route(
+            link, slug, post_id, published=status == "publish", home_path=home_path, tree=tree
+        )
         route = canonicalize_route(raw_route)
         shape = "directory" if route.endswith("/") and route != "/" else ("file" if route.endswith(".html") else "clean")
+        bodies.append(body_html)
+        post_ids.append(post_id)
+        plain_links.append(link if is_plain else None)
 
         inspected = inspect_html_text(body_html)
         pages.append(
@@ -1248,8 +1531,9 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
                 "markdownBody": html_to_markdown(body_html),
             }
         )
-        triage_inputs.append({"route": route, "html": body_html})
 
+    route_collisions = _finalize_wp_routes(pages, post_ids, plain_links)
+    triage_inputs = [{"route": p["route"], "html": b} for p, b in zip(pages, bodies)]
     triage = analyze_migration_triage(triage_inputs, origin_host=normalize_host(base_url) if base_url else None)
     triage["detectedPlatform"] = "wordpress"
 
@@ -1273,9 +1557,11 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
             "jsReferencedIdCount": 0,
             "totalDomIds": sum(len(p["domIds"]) for p in pages),
             "totalScripts": sum(len(p["scripts"]) for p in pages),
+            "routeCollisionCount": len(route_collisions),
         },
         "triage": triage,
         "jsReferencedIds": [],
+        "routeCollisions": route_collisions,
         "pages": pages,
     }
 
@@ -1283,7 +1569,15 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
 def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
     items = json.loads(safe_read_bytes(src, max_bytes=MAX_SOURCE_FILE_BYTES).decode("utf-8"))
     pages: list[dict[str, Any]] = []
-    triage_inputs: list[dict[str, Any]] = []
+    bodies: list[str] = []
+    post_ids: list[str] = []
+    plain_links: list[str | None] = []
+    home_path = _wp_dir_path(urlparse(base_url).path) if base_url else "/"
+    tree: dict[str, tuple[str, str]] = {
+        _wp_safe_id(it.get("id")): (str(it.get("slug", "")).strip(), _wp_safe_id(it.get("parent")) or "0")
+        for it in items
+        if isinstance(it, dict) and _wp_safe_id(it.get("id"))
+    }
     post_types_seen: set[str] = set()
     pub_count = 0
     draft_count = 0
@@ -1299,17 +1593,24 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
         slug = str(item.get("slug", "")).strip()
         link = str(item.get("link", "")).strip()
         title_obj = item.get("title")
-        raw_title = html.unescape(title_obj.get("rendered", "") if isinstance(title_obj, dict) else str(title_obj or "")).strip() or None
+        raw_title = _wp_line(title_obj.get("rendered", "") if isinstance(title_obj, dict) else title_obj) or None
         content_obj = item.get("content")
         body_html = content_obj.get("rendered", "") if isinstance(content_obj, dict) else str(content_obj or "")
         excerpt_obj = item.get("excerpt")
         excerpt_html = excerpt_obj.get("rendered", "") if isinstance(excerpt_obj, dict) else str(excerpt_obj or "")
         yoast = item.get("yoast_head_json") if isinstance(item.get("yoast_head_json"), dict) else {}
-        effective_title = str(yoast.get("title") or "").strip() or raw_title
-        meta_desc = yoast.get("description") or re.sub(r"<[^<>]+>", "", excerpt_html).strip() or None
-        parsed_link = urlparse(link) if link else None
-        raw_route = parsed_link.path if (parsed_link and parsed_link.path) else (f"/{slug}/" if slug else "/")
+        effective_title = _wp_plain_text(str(yoast.get("title") or "")) or raw_title
+        meta_desc = _wp_plain_text(str(yoast.get("description") or "")) or _wp_plain_text(excerpt_html) or None
+        post_id = _wp_safe_id(item.get("id"))
+        raw_route, is_plain = _wp_raw_route(
+            link, slug, post_id, published=status == "publish", home_path=home_path, tree=tree
+        )
         route = canonicalize_route(raw_route)
+        yoast_canonical = str(yoast.get("canonical") or "").strip()
+        bodies.append(body_html)
+        post_ids.append(post_id)
+        # A hand-set Yoast canonical without a query string survives; Plain ?p= canonicals are rewritten.
+        plain_links.append(link if (is_plain and (not yoast_canonical or urlparse(yoast_canonical).query)) else None)
         inspected = inspect_html_text(body_html)
 
         featured_image = None
@@ -1346,7 +1647,7 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
                 "sourceFile": src.name,
                 "postType": post_type,
                 "slug": slug,
-                "pubDate": str(item.get("date", "")),
+                "pubDate": _normalize_wp_pub_date(item.get("date")),
                 "author": author,
                 "categories": categories,
                 "tags": tags,
@@ -1376,8 +1677,9 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
                 "markdownBody": html_to_markdown(body_html),
             }
         )
-        triage_inputs.append({"route": route, "html": body_html})
 
+    route_collisions = _finalize_wp_routes(pages, post_ids, plain_links)
+    triage_inputs = [{"route": p["route"], "html": b} for p, b in zip(pages, bodies)]
     triage = analyze_migration_triage(triage_inputs, origin_host=normalize_host(base_url) if base_url else None)
     triage["detectedPlatform"] = "wordpress"
 
@@ -1400,9 +1702,11 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
             "jsReferencedIdCount": 0,
             "totalDomIds": sum(len(p["domIds"]) for p in pages),
             "totalScripts": sum(len(p["scripts"]) for p in pages),
+            "routeCollisionCount": len(route_collisions),
         },
         "triage": triage,
         "jsReferencedIds": [],
+        "routeCollisions": route_collisions,
         "pages": pages,
     }
 
@@ -3274,6 +3578,9 @@ export const collections = { pages };
         if page.get("canonical"):
             canon_raw = str(page["canonical"]).replace("\r", "").replace("\n", "").strip()
             fm_lines.append(f"canonicalUrl: {json.dumps(canon_raw, ensure_ascii=False)}")
+        pub_iso = _normalize_wp_pub_date(page.get("pubDate"))
+        if pub_iso:
+            fm_lines.append(f"pubDate: {json.dumps(pub_iso, ensure_ascii=False)}")
         if is_draft:
             fm_lines.append("draft: true")
         fm_lines.append("---")

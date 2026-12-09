@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.1 - 2026-12-09
+
+- Fixed WordPress WXR 1.1 imports publishing drafts: the `wp:` namespace is now read from the export itself (WXR 1.0, 1.1 and 1.2), so `draft`, `future`, `private` and `pending` items stay drafts and attachments are no longer imported as posts.
+- Fixed "Plain" permalink sites (`?page_id=`, `?p=`, `?<post_type>=<slug>`, `index.php?p=`) collapsing every page and post onto route `/`. Items now route by slug under the install path, hierarchical pages nest under their parents' slugs, never-published slug-less items get a private `/_wp-unpublished/<id>/` route (so a draft can no longer claim the homepage or trip `sitemap_draft_leaked`), and canonicals point at the new route instead of the old query URL. Applies to WXR and REST JSON imports.
+- Added deterministic route-collision resolution for WordPress imports: the first published item keeps a contested route and the others move to `<route>-<post_id>/`, reported in the new `routeCollisions` list and `summary.routeCollisionCount` of `migration-contract.json`.
+- Fixed Yoast / Rank Math / AIOSEO title and description templates (`%%title%% %%sep%% %%sitename%%`, `%title%`) being copied literally into `<title>`, the description and the H1. Templates are expanded offline (title, site name, tagline, excerpt, first category, default `-` separator); unresolvable variables fall back to the raw title or excerpt.
+- Fixed HTML entities leaking into meta descriptions built from REST `excerpt.rendered` and WXR `excerpt:encoded` (`It&#8217;s` becomes `It’s`), and from HTML-escaped SEO plugin meta values and WXR post titles (`caf&eacute;` becomes `café`).
+- Fixed `ingest` dropping every entry's publish date: frontmatter now carries ISO 8601 `pubDate` (zeroed or malformed WordPress dates are omitted so they cannot fail the content schema), which lets `isPublished()` hold back future-dated posts.
+- Fixed WordPress `ingest` (and the clone / editorial scaffolds built on it) writing slash-only `_redirects` rules (`/about-us /about-us/ 301`) that `verify-build` rejects as self-redirect loops, so every pretty-permalink import failed its own build gate. The trailing-slash variant is left to the host's trailing-slash handling.
+- Fixed `scaffold --mode editorial` writing raw WordPress dates (`0000-00-00 00:00:00`) into `pubDate`, which failed `astro build`. WordPress contracts now carry ISO `pubDate` (or none), and the editorial scaffold only writes ISO dates.
+- Fixed route-collision edge cases: `/about` and `/about/` now count as the same route, and a moved item takes its new slug, so a moved draft can no longer take the published page's content filename and trip a false `draft_route_leaked`. Collision probing is linear even when many items share one ID.
+- Hardened WordPress slugs and IDs: percent-encoded `/` and `\` (`%2f`, `%5c`), encoded dot segments (`%2e%2e`) and control characters can no longer reach `slugParam` or a route, and post IDs are reduced to `[A-Za-z0-9_-]` before they are used in route suffixes.
+- WordPress titles, site name and tagline collapse Unicode line separators (`U+2028`, `U+2029`, `U+0085`), so Astro's YAML parser and `verify-build` read the same frontmatter.
+- Known limit: Cloudflare `_redirects` cannot match query strings, so Plain-permalink legacy URLs (`/?page_id=7`) need a Worker, Redirect Rule or server rule for their 301s.
+- Added hermetic WordPress fixture suites (WXR 1.2, WXR 1.1, Plain permalinks including a subdirectory install, SEO template variables, REST JSON) covering import, ingest, scaffold, sitemap and verify-build paths.
+- Synced the bundled `cto-legends` router skill to the current canonical version (`ff90a8bd2348`).
+
 ## 0.4.0 - 2026-11-25
 
 - Added Day-1 greenfield agency starter scaffolding via `legends-astro init` and `legends-astro scaffold --mode starter` (`--preset agency|blog|local-business`, `--trailing-slash always|never|ignore`, `--site`, `--with-sitemap` / `--no-sitemap`, `--staging-lock`, preview-first `planSha256`). Generates `src/content.config.ts` (`glob()` + `astro/zod`), `isPublished` draft + scheduled future `pubDate` production filtering, zero-dependency RSS 2.0 `src/pages/rss.xml.ts`, `BaseLayout` + `BlogPostLayout` with `Organization`/`LocalBusiness` + `BlogPosting` + `BreadcrumbList` JSON-LD, and repo-local `ASTRO-BUILD-GUIDELINES.md`.

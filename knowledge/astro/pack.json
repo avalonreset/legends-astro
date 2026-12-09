@@ -2,7 +2,7 @@
   "schema": "legends.knowledge-pack/v1",
   "id": "astro",
   "module": "legends-astro",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "entrypoint": "index.md",
   "files": [
     {
@@ -31,7 +31,7 @@
     },
     {
       "path": "migrate-and-wordpress.md",
-      "sha256": "30d541d325e7f40a6cc225558a5d413226678a7765e9f3e7054cfaae154ae0ee"
+      "sha256": "85e4c5e567a3687ce1a439f4f56b4a27b83320ebd9a9b1036c890f2cad8e3ccb"
     },
     {
       "path": "pages-components-styles-scripts.md",

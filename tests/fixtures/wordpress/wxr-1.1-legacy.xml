@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Synthetic WXR 1.1 export (WordPress 3.1-era namespace) for hermetic legends-astro tests. Not a real site. -->
+<rss version="2.0"
+    xmlns:excerpt="http://wordpress.org/export/1.1/excerpt/"
+    xmlns:content="http://purl.org/rss/1.0/modules/content/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:wp="http://wordpress.org/export/1.1/">
+<channel>
+    <title>Legacy Fixture Blog</title>
+    <wp:wxr_version>1.1</wp:wxr_version>
+    <item>
+        <title>Old Public Post</title>
+        <link>https://legacy-fixture.example/old-public-post/</link>
+        <content:encoded><![CDATA[<p>Public legacy content.</p>]]></content:encoded>
+        <wp:post_id>1</wp:post_id>
+        <wp:post_name>old-public-post</wp:post_name>
+        <wp:status>publish</wp:status>
+        <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+        <title>Legacy Secret Draft</title>
+        <link>https://legacy-fixture.example/legacy-secret-draft/</link>
+        <content:encoded><![CDATA[<p>FIXTURE-CONFIDENTIAL legacy draft body.</p>]]></content:encoded>
+        <wp:post_id>2</wp:post_id>
+        <wp:post_name>legacy-secret-draft</wp:post_name>
+        <wp:status>draft</wp:status>
+        <wp:post_type>post</wp:post_type>
+    </item>
+    <item>
+        <title>legacy-logo</title>
+        <link>https://legacy-fixture.example/legacy-logo/</link>
+        <wp:post_id>3</wp:post_id>
+        <wp:post_name>legacy-logo</wp:post_name>
+        <wp:status>inherit</wp:status>
+        <wp:post_type>attachment</wp:post_type>
+        <wp:attachment_url>https://legacy-fixture.example/wp-content/uploads/2011/01/logo.png</wp:attachment_url>
+    </item>
+</channel>
+</rss>

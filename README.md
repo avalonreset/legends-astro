@@ -200,6 +200,8 @@ node ./scripts/test-doctor.mjs
 python scripts/check_release.py
 ```
 
+WordPress sites on the "Plain" permalink setting (`?page_id=7`) migrate to slug routes, but Cloudflare `_redirects` cannot match query strings, so those legacy URLs need a Worker, Redirect Rule, or server rule for their 301s ([details](wiki/migrate-and-wordpress.md#plain-permalinks-drafts-and-seo-templates)).
+
 This module does not deploy sites to hosting providers, spawn detached background dev servers, or execute untrusted consumer configs. Pair with optional [`legends-firecrawl`](https://github.com/avalonreset/legends-firecrawl) for WAF-protected or heavy JS-rendered SPA scraping and [`legends-cloudflare`](https://github.com/avalonreset/legends-cloudflare), [`legends-coolify`](https://github.com/avalonreset/legends-coolify), or [`legends-hetzner`](https://github.com/avalonreset/legends-hetzner) for infrastructure and DNS cutover. This is an independent community project built around official Astro documentation and CLI workflows and is not affiliated with or endorsed by the Astro project.
 
 </details>
