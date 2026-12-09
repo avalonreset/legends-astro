@@ -216,10 +216,12 @@ class IngestOutputTests(unittest.TestCase):
             for draft_file in ("summer-menu-teaser.md", "staff-handbook.md"):
                 self.assertIn("draft: true", (pages_dir / draft_file).read_text(encoding="utf-8"))
 
-            redirects = (out / "public" / "_redirects").read_text(encoding="utf-8").splitlines()
-            self.assertIn("/about-us /about-us/ 301", redirects)
-            self.assertIn("/2024/03/spring-menu-launch /2024/03/spring-menu-launch/ 301", redirects)
-            self.assertIn("/caf%c3%a9-cr%c3%a8me /caf%c3%a9-cr%c3%a8me/ 301", redirects)
+            redirects_path = out / "public" / "_redirects"
+            redirects = redirects_path.read_text(encoding="utf-8").splitlines() if redirects_path.is_file() else []
+            # REGRESSION (BL-047 battle): slash-only rules (/about-us -> /about-us/) are self-loops on
+            # Cloudflare Pages and failed verify-build's redirect_loop check on every WordPress import.
+            for slash_only in ("/about-us /about-us/ 301", "/2024/03/spring-menu-launch /2024/03/spring-menu-launch/ 301"):
+                self.assertNotIn(slash_only, redirects)
             # Drafts, scheduled and private content must never get public redirect rules.
             joined = "\n".join(redirects)
             for hidden in ("summer-menu-teaser", "staff-handbook", "?p=13"):
@@ -227,7 +229,7 @@ class IngestOutputTests(unittest.TestCase):
             for line in redirects:
                 src, dst, code = line.split(" ")
                 self.assertEqual(code, "301")
-                self.assertNotEqual(src, dst)
+                self.assertNotEqual(src.rstrip("/"), dst.rstrip("/"))
 
             contract = json.loads((out / "migration-contract.json").read_text(encoding="utf-8"))
             self.assertEqual(contract["sourceKind"], "wordpress-xml")
@@ -491,7 +493,8 @@ class PlainPermalinkHardeningTests(unittest.TestCase):
             self.assertEqual(fm["Secret Glaze Recipe"]["pubDate"], "2024-07-01T12:00:00")
             self.assertTrue(fm["Secret Glaze Recipe"]["draft"])
             self.assertNotIn("pubDate", fm["Zero Date Draft"])
-            redirects = (out / "public" / "_redirects").read_text(encoding="utf-8")
+            redirects_path = out / "public" / "_redirects"
+            redirects = redirects_path.read_text(encoding="utf-8") if redirects_path.is_file() else ""
             self.assertNotIn("_wp-unpublished", redirects)
             self.assertNotIn("zero-date-draft", redirects)
 
@@ -520,6 +523,60 @@ class WpHelperUnitTests(unittest.TestCase):
         self.assertEqual(_wp_raw_route("https://x.example/?p=1", "..", "1", published=False)[0], "/_wp-unpublished/1/")
         self.assertEqual(_wp_raw_route("https://x.example/?p=2", "a/../b", "2", published=True)[0], "/a-..-b/")
         self.assertEqual(_wp_raw_route("", "", "", published=True), ("/", False))
+
+
+    def test_seo_meta_and_titles_are_entity_decoded(self) -> None:
+        # REGRESSION (BL-047 battle): Yoast/Rank Math meta values in WXR are stored HTML-escaped.
+        wxr = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" '
+            'xmlns:wp="http://wordpress.org/export/1.1/">\n'
+            "<channel><title>Caf&amp;eacute; Co</title><link>https://cafe.example</link>"
+            "<description>Fresh</description><wp:wxr_version>1.1</wp:wxr_version>"
+            "<item><title>Our Caf&amp;eacute; &amp;#8211; Story</title>"
+            "<link>https://cafe.example/our-story/</link>"
+            "<content:encoded><![CDATA[<p>Body</p>]]></content:encoded>"
+            "<wp:post_id>3</wp:post_id><wp:post_name>our-story</wp:post_name>"
+            "<wp:status>publish</wp:status><wp:post_type>page</wp:post_type>"
+            "<wp:postmeta><wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key>"
+            "<wp:meta_value><![CDATA[A waterfront caf&eacute; &amp; roaster.]]></wp:meta_value></wp:postmeta>"
+            "<wp:postmeta><wp:meta_key>_yoast_wpseo_title</wp:meta_key>"
+            "<wp:meta_value><![CDATA[Caf&eacute; Story %%sep%% %%sitename%%]]></wp:meta_value></wp:postmeta>"
+            "</item></channel></rss>\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "entities.xml"
+            src.write_text(wxr, encoding="utf-8")
+            page = _pages_by_slug(audit_source(src))["our-story"]
+        self.assertEqual(page["metaDescription"], "A waterfront caf\u00e9 & roaster.")
+        self.assertEqual(page["title"], "Caf\u00e9 Story - Caf\u00e9 Co")
+        self.assertNotIn("&", page["title"])
+
+
+    def test_ingested_wordpress_redirects_never_trip_redirect_loop(self) -> None:
+        # REGRESSION (BL-047 battle): every pretty-permalink import failed verify-build with redirect_loop.
+        for fixture in (WXR_SITE, WXR_PLAIN_EDGE):
+            with self.subTest(fixture=fixture.name), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "site"
+                _ingest_apply(fixture, out)
+                dist = out / "dist"
+                dist.mkdir()
+                redirects = out / "public" / "_redirects"
+                if redirects.is_file():
+                    (dist / "_redirects").write_text(redirects.read_text(encoding="utf-8"), encoding="utf-8")
+                report = verify_build(dist, out)
+                loops = [f for f in report.get("failures", []) if f.get("code") == "redirect_loop"]
+                self.assertEqual(loops, [])
+
+
+    def test_redirect_rules_refuse_slash_only_self_loops(self) -> None:
+        from legends_astro.net_safety import format_safe_redirect_rule
+
+        self.assertIsNone(format_safe_redirect_rule("/about-us", "/about-us/"))
+        self.assertIsNone(format_safe_redirect_rule("/caf%C3%A9/", "/caf\u00e9"))
+        self.assertEqual(format_safe_redirect_rule("/old.html", "/old/"), "/old.html /old/ 301")
+        self.assertEqual(format_safe_redirect_rule("/", "/home/"), "/ /home/ 301")
+        self.assertEqual(format_safe_redirect_rule("/old-post", "/new-post/"), "/old-post /new-post/ 301")
 
 
 if __name__ == "__main__":

@@ -1205,6 +1205,18 @@ def _wp_plain_canonical(link: str, route: str, published: bool) -> str | None:
     return f"{parsed.scheme}://{parsed.netloc}{route}"
 
 
+_WP_SEO_META_KEYS = frozenset(
+    {
+        "_yoast_wpseo_metadesc",
+        "rank_math_description",
+        "_aioseo_description",
+        "_yoast_wpseo_title",
+        "rank_math_title",
+        "_aioseo_title",
+    }
+)
+
+
 def _wp_plain_text(fragment: str) -> str:
     """HTML fragment -> plain text with entities decoded and whitespace collapsed."""
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^<>]+>", "", fragment or ""))).strip()
@@ -1382,7 +1394,7 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
         else:
             pub_count += 1
 
-        raw_title = (item.findtext("title") or "").strip() or None
+        raw_title = html.unescape(item.findtext("title") or "").strip() or None
         seo_title: str | None = None
         link = (item.findtext("link") or "").strip()
         slug = (item.findtext("wp:post_name", default="", namespaces=ns) or "").strip()
@@ -1420,6 +1432,9 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
             val = (pm.findtext("wp:meta_value", default="", namespaces=ns) or "").strip()
             if not val:
                 continue
+            if key in _WP_SEO_META_KEYS:
+                # SEO plugin meta is stored HTML-escaped (caf&eacute;); decode before it reaches frontmatter.
+                val = _wp_plain_text(val)
             if key in ("_yoast_wpseo_metadesc", "rank_math_description", "_aioseo_description"):
                 # Templated descriptions resolve offline or fall back to the excerpt.
                 meta_desc = _expand_wp_seo_template(val, seo_ctx) or meta_desc
@@ -1551,8 +1566,8 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
         excerpt_obj = item.get("excerpt")
         excerpt_html = excerpt_obj.get("rendered", "") if isinstance(excerpt_obj, dict) else str(excerpt_obj or "")
         yoast = item.get("yoast_head_json") if isinstance(item.get("yoast_head_json"), dict) else {}
-        effective_title = str(yoast.get("title") or "").strip() or raw_title
-        meta_desc = yoast.get("description") or _wp_plain_text(excerpt_html) or None
+        effective_title = _wp_plain_text(str(yoast.get("title") or "")) or raw_title
+        meta_desc = _wp_plain_text(str(yoast.get("description") or "")) or _wp_plain_text(excerpt_html) or None
         post_id = str(item.get("id", "")).strip()
         raw_route, is_plain = _wp_raw_route(
             link, slug, post_id, published=status == "publish", home_path=home_path, tree=tree

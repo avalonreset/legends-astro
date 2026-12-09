@@ -190,6 +190,12 @@ def canonicalize_route(raw_route: str) -> str:
     return "/" + cleaned.lstrip("/")
 
 
+def _redirect_loop_key(route: str) -> str:
+    """Route identity used for self-loop detection; mirrors verify-build's manifest route key."""
+    key = canonicalize_route(urllib.parse.unquote(route))
+    return key if key == "/" else key.rstrip("/")
+
+
 def format_safe_redirect_rule(raw_src: Any, raw_dst: Any, status: int = 301) -> str | None:
     """Build a single-line public/_redirects rule or return None if either token contains control/line-break chars or '//'."""
     s_raw = str(raw_src or "").strip()
@@ -202,7 +208,9 @@ def format_safe_redirect_rule(raw_src: Any, raw_dst: Any, status: int = 301) -> 
         return None
     src_tok = canonicalize_route(s_raw)
     dst_tok = canonicalize_route(d_raw)
-    if not src_tok or not dst_tok or src_tok == dst_tok:
+    if not src_tok or not dst_tok or _redirect_loop_key(src_tok) == _redirect_loop_key(dst_tok):
+        # Same route modulo trailing slash / percent-encoding ('/slug' -> '/slug/') is a self-redirect loop on
+        # Cloudflare Pages (the host already normalizes the slash) and verify-build rejects it as redirect_loop.
         return None
     if src_tok.startswith("//") or dst_tok.startswith("//"):
         return None
