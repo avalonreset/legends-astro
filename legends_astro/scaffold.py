@@ -10,7 +10,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from .auditor import audit_source
+from .auditor import _normalize_wp_pub_date, audit_source
 from .capture import extract_head_and_body, extract_root_attrs, normalize_route_and_shape, route_to_capture_slug
 from .net_safety import (
     DEFAULT_MAX_PAGE_BYTES,
@@ -1917,8 +1917,10 @@ const entries = (await getCollection("pages", isPublished)).sort((a, b) =>
                 fm_lines.append(f"openGraph: {json.dumps(og_raw, ensure_ascii=False)}")
             if json_ld_raw:
                 fm_lines.append(f"jsonLd: {json.dumps(json_ld_raw, ensure_ascii=False)}")
-            if page.get("pubDate"):
-                fm_lines.append(f"pubDate: {json.dumps(str(page['pubDate']).strip(), ensure_ascii=False)}")
+            # Only ISO dates reach frontmatter: a zeroed or malformed date would fail z.coerce.date() at build.
+            pub_iso = _normalize_wp_pub_date(page.get("pubDate"))
+            if pub_iso:
+                fm_lines.append(f"pubDate: {json.dumps(pub_iso, ensure_ascii=False)}")
             if is_draft:
                 fm_lines.append("draft: true")
             fm_lines.append("---")

@@ -29,6 +29,7 @@ from .capture import (
 from .framework_audit import audit_framework_repo, detect_framework_repo
 from .net_safety import (
     MAX_XML_BYTES,
+    _redirect_loop_key,
     assert_path_within,
     canonicalize_route,
     format_safe_redirect_rule,
@@ -1143,10 +1144,32 @@ def _wp_is_plain_link(parsed: Any, home_path: str) -> bool:
     return bool(_WP_PLAIN_PERMALINK_QUERY_RE.search(query)) or _wp_dir_path(parsed.path) == home_path
 
 
+_WP_SEG_SEPARATOR_RE = re.compile(r"(?i)%2f|%5c|[/\\]")
+_WP_CTRL_RE = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]")
+
+
 def _wp_slug_segment(slug: str) -> str:
-    """A WP post_name as one safe route segment (no '/', no dot segments)."""
-    seg = (slug or "").strip().strip("/").replace("/", "-").replace("\\", "-")
-    return "" if seg in ("", ".", "..") else seg
+    """A WP post_name as one safe route segment (no literal or percent-encoded '/' or '\\', no dot segments).
+
+    Legitimate percent-encoded UTF-8 slugs (caf%c3%a9) are kept; a segment that decodes to '', '.', '..' or to
+    control characters is rejected so it can never reach slugParam or a build path.
+    """
+    seg = _WP_CTRL_RE.sub("", slug or "").strip().strip("/")
+    seg = _WP_SEG_SEPARATOR_RE.sub("-", seg)
+    decoded = urllib.parse.unquote(seg)
+    if _WP_CTRL_RE.search(decoded) or decoded.strip() in ("", ".", ".."):
+        return ""
+    return seg
+
+
+def _wp_safe_id(raw: Any) -> str:
+    """A WP post/parent ID reduced to [A-Za-z0-9_-] so it is safe inside a route suffix."""
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", str(raw or "").strip()).strip("-")
+
+
+def _wp_line(raw: Any) -> str:
+    """A single-line display string: entities decoded, all Unicode whitespace (incl. U+2028/U+2029/U+0085) collapsed."""
+    return re.sub(r"\s+", " ", html.unescape(str(raw or ""))).strip()
 
 
 def _wp_parent_segments(post_id: str, tree: dict[str, tuple[str, str]]) -> list[str] | None:
@@ -1270,28 +1293,38 @@ def _wp_seo_ctx(*, title: str | None, sitename: str, sitedesc: str, excerpt: str
 def _wp_resolve_route_collisions(pages: list[dict[str, Any]], post_ids: list[str]) -> list[dict[str, Any]]:
     """Give every WP item a distinct route. The first published item keeps a contested route; the rest move to
     '<route>-<post_id>/' (deterministic). Returns one record per moved item."""
+    # Group by route identity (slash/encoding-insensitive) so '/about' and '/about/' contest the same route.
     groups: dict[str, list[int]] = {}
     for i, page in enumerate(pages):
-        groups.setdefault(page["route"], []).append(i)
+        groups.setdefault(_redirect_loop_key(page["route"]), []).append(i)
     taken = set(groups)
+    next_n: dict[tuple[str, str], int] = {}
     moved: list[dict[str, Any]] = []
-    for route, idxs in groups.items():
+    for idxs in groups.values():
         if len(idxs) < 2:
             continue
         keeper = next((i for i in idxs if pages[i].get("status") == "publish"), idxs[0])
         for i in idxs:
             if i == keeper:
                 continue
-            suffix = post_ids[i] or str(i)
-            stem = route.rstrip("/") or "/" + (_wp_slug_segment(str(pages[i].get("slug") or "")) or "wp-item")
-            candidate, n = f"{stem}-{suffix}/", 2
-            while candidate in taken:
-                candidate, n = f"{stem}-{suffix}-{n}/", n + 1
-            taken.add(candidate)
+            route = pages[i]["route"]
+            orig_slug = pages[i].get("slug")
+            suffix = _wp_safe_id(post_ids[i]) or str(i)
+            stem = route.rstrip("/") or "/" + (_wp_slug_segment(str(orig_slug or "")) or "wp-item")
+            n = next_n.get((stem, suffix), 1)
+            while True:
+                candidate = canonicalize_route(f"{stem}-{suffix}/" if n == 1 else f"{stem}-{suffix}-{n}/")
+                n += 1
+                if _redirect_loop_key(candidate) not in taken:
+                    break
+            next_n[(stem, suffix)] = n
+            taken.add(_redirect_loop_key(candidate))
             pages[i]["route"] = candidate
             pages[i]["alternateRoutes"] = [candidate.rstrip("/")]
             pages[i]["urlShape"] = "directory"
-            moved.append({"route": route, "keptSlug": pages[keeper].get("slug"), "slug": pages[i].get("slug"), "movedTo": candidate})
+            # The moved item must not keep the keeper's slug, or it would claim the keeper's content filename.
+            pages[i]["slug"] = candidate.rstrip("/").rsplit("/", 1)[-1]
+            moved.append({"route": route, "keptSlug": pages[keeper].get("slug"), "slug": orig_slug, "movedTo": candidate})
     return moved
 
 
@@ -1350,19 +1383,19 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
 
     home_link = (channel.findtext("link") if channel is not None else "") or ""
     home_path = _wp_dir_path(urlparse(home_link.strip()).path) if home_link.strip() else "/"
-    sitename = html.unescape((channel.findtext("title") if channel is not None else "") or "").strip()
-    sitedesc = html.unescape((channel.findtext("description") if channel is not None else "") or "").strip()
+    sitename = _wp_line(channel.findtext("title") if channel is not None else "")
+    sitedesc = _wp_line(channel.findtext("description") if channel is not None else "")
 
     # Pass 1: collect attachment ID -> URL for _thumbnail_id resolution, and the page tree for Plain routes
     attachments: dict[str, str] = {}
     tree: dict[str, tuple[str, str]] = {}
     for item in items:
         post_type = (item.findtext("wp:post_type", default="post", namespaces=ns) or "post").strip()
-        item_id = (item.findtext("wp:post_id", default="", namespaces=ns) or "").strip()
+        item_id = _wp_safe_id(item.findtext("wp:post_id", default="", namespaces=ns))
         if item_id and post_type not in _WP_SKIP_POST_TYPES:
             tree[item_id] = (
                 (item.findtext("wp:post_name", default="", namespaces=ns) or "").strip(),
-                (item.findtext("wp:post_parent", default="0", namespaces=ns) or "0").strip(),
+                _wp_safe_id(item.findtext("wp:post_parent", default="0", namespaces=ns)) or "0",
             )
         if post_type == "attachment":
             att_id = (item.findtext("wp:post_id", default="", namespaces=ns) or "").strip()
@@ -1394,12 +1427,12 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
         else:
             pub_count += 1
 
-        raw_title = html.unescape(item.findtext("title") or "").strip() or None
+        raw_title = _wp_line(item.findtext("title")) or None
         seo_title: str | None = None
         link = (item.findtext("link") or "").strip()
         slug = (item.findtext("wp:post_name", default="", namespaces=ns) or "").strip()
-        pub_date = (item.findtext("wp:post_date", default="", namespaces=ns) or "").strip()
-        author = (item.findtext("dc:creator", default="", namespaces=ns) or "").strip() or None
+        pub_date = _normalize_wp_pub_date(item.findtext("wp:post_date", default="", namespaces=ns))
+        author = _wp_line(item.findtext("dc:creator", default="", namespaces=ns)) or None
         body_html = item.findtext("content:encoded", default="", namespaces=ns) or ""
         excerpt = _wp_plain_text(item.findtext("excerpt:encoded", default="", namespaces=ns) or "")
 
@@ -1448,7 +1481,7 @@ def _audit_wordpress_xml(src: Path, base_url: str | None) -> dict[str, Any]:
         effective_title = seo_title or raw_title
         featured_image = attachments.get(thumbnail_id) if thumbnail_id else None
 
-        post_id = (item.findtext("wp:post_id", default="", namespaces=ns) or "").strip()
+        post_id = _wp_safe_id(item.findtext("wp:post_id", default="", namespaces=ns))
         raw_route, is_plain = _wp_raw_route(
             link, slug, post_id, published=status == "publish", home_path=home_path, tree=tree
         )
@@ -1541,9 +1574,9 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
     plain_links: list[str | None] = []
     home_path = _wp_dir_path(urlparse(base_url).path) if base_url else "/"
     tree: dict[str, tuple[str, str]] = {
-        str(it.get("id")).strip(): (str(it.get("slug", "")).strip(), str(it.get("parent") or "0").strip())
+        _wp_safe_id(it.get("id")): (str(it.get("slug", "")).strip(), _wp_safe_id(it.get("parent")) or "0")
         for it in items
-        if isinstance(it, dict) and it.get("id") is not None
+        if isinstance(it, dict) and _wp_safe_id(it.get("id"))
     }
     post_types_seen: set[str] = set()
     pub_count = 0
@@ -1560,7 +1593,7 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
         slug = str(item.get("slug", "")).strip()
         link = str(item.get("link", "")).strip()
         title_obj = item.get("title")
-        raw_title = html.unescape(title_obj.get("rendered", "") if isinstance(title_obj, dict) else str(title_obj or "")).strip() or None
+        raw_title = _wp_line(title_obj.get("rendered", "") if isinstance(title_obj, dict) else title_obj) or None
         content_obj = item.get("content")
         body_html = content_obj.get("rendered", "") if isinstance(content_obj, dict) else str(content_obj or "")
         excerpt_obj = item.get("excerpt")
@@ -1568,7 +1601,7 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
         yoast = item.get("yoast_head_json") if isinstance(item.get("yoast_head_json"), dict) else {}
         effective_title = _wp_plain_text(str(yoast.get("title") or "")) or raw_title
         meta_desc = _wp_plain_text(str(yoast.get("description") or "")) or _wp_plain_text(excerpt_html) or None
-        post_id = str(item.get("id", "")).strip()
+        post_id = _wp_safe_id(item.get("id"))
         raw_route, is_plain = _wp_raw_route(
             link, slug, post_id, published=status == "publish", home_path=home_path, tree=tree
         )
@@ -1614,7 +1647,7 @@ def _audit_wordpress_json(src: Path, base_url: str | None) -> dict[str, Any]:
                 "sourceFile": src.name,
                 "postType": post_type,
                 "slug": slug,
-                "pubDate": str(item.get("date", "")),
+                "pubDate": _normalize_wp_pub_date(item.get("date")),
                 "author": author,
                 "categories": categories,
                 "tags": tags,

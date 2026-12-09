@@ -89,7 +89,7 @@ class WxrImportTests(unittest.TestCase):
         self.assertEqual(post["alternateRoutes"], ["/2024/03/spring-menu-launch"])
         self.assertEqual(post["postType"], "post")
         self.assertEqual(post["author"], "baker")
-        self.assertEqual(post["pubDate"], "2024-03-01 10:00:00")
+        self.assertEqual(post["pubDate"], "2024-03-01T10:00:00")
         self.assertEqual(post["categories"], ["News"])
         self.assertEqual(post["tags"], ["Pastry", "Seasonal"])
         self.assertEqual(post["taxonomies"], {"product_cat": ["Croissants"]})
@@ -289,7 +289,7 @@ class EditorialScaffoldTests(unittest.TestCase):
             self.assertIsNone(home["slugParam"])
             post = _frontmatter((pages_dir / "spring-menu-launch.md").read_text(encoding="utf-8"))
             self.assertEqual(post["slugParam"], "2024/03/spring-menu-launch")
-            self.assertEqual(post["pubDate"], "2024-03-01 10:00:00")
+            self.assertEqual(post["pubDate"], "2024-03-01T10:00:00")
             # Root exists in the export, so no synthetic index page is generated.
             self.assertFalse((out / "src" / "pages" / "index.astro").exists())
             # Production scaffold: no staging lock files.
@@ -577,6 +577,163 @@ class WpHelperUnitTests(unittest.TestCase):
         self.assertEqual(format_safe_redirect_rule("/old.html", "/old/"), "/old.html /old/ 301")
         self.assertEqual(format_safe_redirect_rule("/", "/home/"), "/ /home/ 301")
         self.assertEqual(format_safe_redirect_rule("/old-post", "/new-post/"), "/old-post /new-post/ 301")
+
+
+def _wxr(items: str, *, home: str = "https://x.example") -> str:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">\n'
+        f"<channel><title>X</title><link>{home}</link><description>D</description>{items}</channel></rss>\n"
+    )
+
+
+def _wxr_item(post_id: str, slug: str, status: str, link: str, *, title: str | None = None) -> str:
+    return (
+        f"<item><title>{title or slug + ' ' + status}</title><link>{link}</link>"
+        "<content:encoded><![CDATA[<p>Body of " + (title or slug) + " " + status + " item.</p>]]></content:encoded>"
+        f"<wp:post_id>{post_id}</wp:post_id><wp:post_name>{slug}</wp:post_name>"
+        f"<wp:status>{status}</wp:status><wp:post_type>page</wp:post_type>"
+        "<wp:post_date>2024-05-01 10:00:00</wp:post_date></item>"
+    )
+
+
+def _audit_text(text: str, name: str = "site.xml") -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / name
+        src.write_text(text, encoding="utf-8")
+        return audit_source(src)
+
+
+class CarbonGateRegressionTests(unittest.TestCase):
+    """0.4.1 Carbon gate fixes (H1, M1, M2, L1, L2)."""
+
+    def test_h1_editorial_scaffold_normalizes_and_drops_bad_pub_dates(self) -> None:
+        contract = audit_source(WXR_PLAIN_EDGE)
+        by_title = {p["rawTitle"]: p for p in contract["pages"]}
+        self.assertIsNone(by_title["Zero Date Draft"]["pubDate"])
+        self.assertEqual(by_title["Kiln Build"]["pubDate"], "2024-06-02T08:15:00")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            _scaffold_apply(WXR_PLAIN_EDGE, out, mode="editorial")
+            fm = {}
+            for md in (out / "src" / "content" / "pages").glob("*.md"):
+                data = _frontmatter(md.read_text(encoding="utf-8"))
+                fm[data["title"]] = data
+            self.assertNotIn("pubDate", fm["Zero Date Draft"])
+            self.assertEqual(fm["Kiln Build"]["pubDate"], "2024-06-02T08:15:00")
+            for data in fm.values():
+                if "pubDate" in data:
+                    self.assertRegex(str(data["pubDate"]), r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?")
+
+    def test_m1_moved_draft_gets_its_own_slug_and_no_false_draft_leak(self) -> None:
+        text = _wxr(
+            _wxr_item("10", "about", "draft", "https://x.example/?p=10")
+            + _wxr_item("20", "about", "publish", "https://x.example/?page_id=20")
+        )
+        contract = _audit_text(text)
+        draft, pub = contract["pages"]
+        self.assertEqual(pub["route"], "/about/")
+        self.assertEqual(draft["route"], "/about-10/")
+        self.assertEqual(draft["slug"], "about-10")
+        self.assertEqual(contract["routeCollisions"][0]["slug"], "about")
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "site.xml"
+            src.write_text(text, encoding="utf-8")
+            out = Path(tmp) / "site"
+            _ingest_apply(src, out)
+            pages_dir = out / "src" / "content" / "pages"
+            about = _frontmatter((pages_dir / "about.md").read_text(encoding="utf-8"))
+            self.assertEqual(about["legacyRoute"], "/about/")
+            self.assertNotIn("draft", about)
+            moved = _frontmatter((pages_dir / "about-10.md").read_text(encoding="utf-8"))
+            self.assertTrue(moved["draft"])
+            dist = out / "dist"
+            (dist / "about").mkdir(parents=True)
+            (dist / "about" / "index.html").write_text(
+                "<html><body><p>Body of about publish item.</p></body></html>", encoding="utf-8"
+            )
+            report = verify_build(dist, out)
+            leaks = [f for f in report.get("failures", []) if f.get("code") == "draft_route_leaked"]
+            self.assertEqual(leaks, [])
+
+    def test_m1_slashless_pretty_permalink_collides_with_plain_draft(self) -> None:
+        contract = _audit_text(
+            _wxr(
+                _wxr_item("5", "about", "publish", "https://x.example/about")
+                + _wxr_item("10", "about", "pending", "https://x.example/?p=10")
+            )
+        )
+        pub, draft = contract["pages"]
+        self.assertEqual(pub["route"], "/about")
+        self.assertEqual(draft["route"], "/about-10/")
+        self.assertEqual(contract["summary"]["routeCollisionCount"], 1)
+
+    def test_m2_encoded_separators_dot_segments_and_ids_cannot_escape(self) -> None:
+        from urllib.parse import unquote
+
+        from legends_astro.auditor import _wp_safe_id, _wp_slug_segment
+
+        self.assertEqual(_wp_slug_segment("..%5c..%5cescaped"), "..-..-escaped")
+        self.assertEqual(_wp_slug_segment("..%2F..%2fescaped"), "..-..-escaped")
+        for bad in ("%2e%2e", "%2E", ".%2e", "%20", "%0a", "a%00", "/"):
+            self.assertEqual(_wp_slug_segment(bad), "", bad)
+        self.assertEqual(_wp_slug_segment("caf%c3%a9-cr%c3%a8me"), "caf%c3%a9-cr%c3%a8me")
+        self.assertEqual(_wp_safe_id("3/../../../x"), "3-x")
+        self.assertEqual(_wp_safe_id(" 12\n"), "12")
+        contract = _audit_text(
+            _wxr(
+                _wxr_item("1", "..%5c..%5cescaped", "publish", "https://x.example/?p=1", title="Esc")
+                + _wxr_item("2", "%2e%2e", "draft", "https://x.example/?p=2", title="Dots")
+                + _wxr_item("4", "team", "publish", "https://x.example/?page_id=4", title="Team")
+                + _wxr_item("3/../../../x", "team", "publish", "https://x.example/?page_id=3", title="Team2")
+            )
+        )
+        for page in contract["pages"]:
+            decoded = unquote(page["route"])
+            self.assertNotIn("\\", decoded, page)
+            self.assertNotIn("/../", decoded, page)
+            self.assertNotIn("/./", decoded, page)
+            self.assertNotRegex(page["route"], r"\s")
+        routes = {p["rawTitle"]: p["route"] for p in contract["pages"]}
+        self.assertEqual(routes["Dots"], "/_wp-unpublished/2/")
+        self.assertEqual(routes["Team2"], "/team-3-x/")
+
+    def test_l1_duplicate_post_id_collisions_resolve_in_linear_time(self) -> None:
+        from unittest import mock
+
+        import legends_astro.auditor as auditor
+
+        n = 2000
+        pages = [{"route": "/about/", "slug": "about", "status": "publish"} for _ in range(n)]
+        real = auditor._redirect_loop_key
+        with mock.patch.object(auditor, "_redirect_loop_key", side_effect=real) as probe:
+            moved = auditor._wp_resolve_route_collisions(pages, ["1"] * n)
+        routes = [p["route"] for p in pages]
+        self.assertEqual(len(moved), n - 1)
+        self.assertEqual(len(set(routes)), n)
+        self.assertEqual(routes[1], "/about-1/")
+        self.assertEqual(routes[2], "/about-1-2/")
+        # Grouping plus ~2 key lookups per moved item (was n*(n+1)/2 probes before the per-stem counter).
+        self.assertLessEqual(probe.call_count, 4 * n)
+
+    def test_rest_json_ids_are_sanitized(self) -> None:
+        items = [
+            {"id": 1, "slug": "about", "status": "publish", "title": {"rendered": "A"}},
+            {"id": "9 /../x", "slug": "about", "status": "draft", "title": {"rendered": "B"}},
+        ]
+        contract = _audit_text(json.dumps(items), name="posts.json")
+        self.assertEqual([p["route"] for p in contract["pages"]], ["/about/", "/about-9-x/"])
+
+    def test_l2_unicode_line_separators_are_collapsed_in_titles(self) -> None:
+        contract = _audit_text(
+            _wxr(_wxr_item("7", "post", "publish", "https://x.example/post/", title="Post&#x2028;draft: true&#x85;x"))
+            .replace("<title>X</title>", "<title>Site&#x2029;Name</title>")
+        )
+        page = contract["pages"][0]
+        self.assertEqual(page["rawTitle"], "Post draft: true x")
+        for ch in ("\u2028", "\u2029", "\x85"):
+            self.assertNotIn(ch, page["title"])
 
 
 if __name__ == "__main__":
