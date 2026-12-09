@@ -4,8 +4,7 @@ Fixtures live in tests/fixtures/wordpress/ and are small synthetic exports (no r
 Covers: WXR/REST import of posts, pages and media; redirect maps; unicode slugs; shortcodes; SEO meta
 carry-over; sitemap/robots output; Astro v7 config generation.
 
-Tests decorated with @unittest.expectedFailure document confirmed data-loss bugs (see the BL-047 receipt).
-They flip to "unexpected success" (a suite failure) once the product fix lands, so the marker must then be removed.
+The KnownDataLossBugTests / "BL-047 Bn" tests are regression locks for data-loss bugs fixed in 0.4.1.
 """
 
 from __future__ import annotations
@@ -25,6 +24,7 @@ WXR_LEGACY = FIXTURES / "wxr-1.1-legacy.xml"
 WXR_PLAIN = FIXTURES / "wxr-plain-permalinks.xml"
 WXR_SEO_VARS = FIXTURES / "wxr-seo-template-vars.xml"
 REST_JSON = FIXTURES / "wp-rest-posts.json"
+WXR_PLAIN_EDGE = FIXTURES / "wxr-plain-permalinks-edge.xml"
 
 
 def _pages_by_slug(contract: dict) -> dict[str, dict]:
@@ -174,9 +174,8 @@ class RestJsonImportTests(unittest.TestCase):
     def test_excerpt_fallback_strips_tags(self) -> None:
         self.assertEqual(self.pages["about-us"]["metaDescription"], "Family bakery since 1999.")
 
-    @unittest.expectedFailure
     def test_excerpt_fallback_decodes_html_entities(self) -> None:
-        # BUG (BL-047 B4): REST excerpt.rendered is HTML; entities leak into the meta description verbatim.
+        # REGRESSION (BL-047 B4): REST excerpt.rendered is HTML; entities leak into the meta description verbatim.
         self.assertEqual(
             self.pages["caf%c3%a9-cr%c3%a8me"]["metaDescription"], "It’s all about the crema …"
         )
@@ -248,9 +247,8 @@ class IngestOutputTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 ingest_source_to_astro(WXR_SITE, out, apply=True, confirm_plan=preview["planSha256"])
 
-    @unittest.expectedFailure
     def test_ingest_preserves_pub_date(self) -> None:
-        # BUG (BL-047 B5): the ingest Content Layer schema declares pubDate, but ingest never writes it,
+        # REGRESSION (BL-047 B5): the ingest Content Layer schema declares pubDate, but ingest never writes it,
         # so every migrated post loses its publish date (and isPublished() cannot hold back future posts).
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "site"
@@ -394,9 +392,8 @@ class SitemapVerifyTests(unittest.TestCase):
             broken = [f for f in res["failures"] if f["code"] == "sitemap_broken_route"]
             self.assertEqual(broken, [])
 
-    @unittest.expectedFailure
     def test_homepage_in_sitemap_not_flagged_as_draft_leak(self) -> None:
-        # BUG (BL-047 B2): a never-published draft exports link https://site/?p=13 -> route "/",
+        # REGRESSION (BL-047 B2): a never-published draft exports link https://site/?p=13 -> route "/",
         # so the draft claims the homepage route and verify-build flags the real homepage as a draft leak.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -409,11 +406,10 @@ class SitemapVerifyTests(unittest.TestCase):
 
 
 class KnownDataLossBugTests(unittest.TestCase):
-    """Confirmed data-loss bugs. Each expectedFailure maps to an OWNER STEP in the BL-047 receipt."""
+    """Regression locks for the BL-047 data-loss bugs B1-B3 (fixed in 0.4.1)."""
 
-    @unittest.expectedFailure
     def test_wxr_1_1_namespace_keeps_drafts_and_attachments(self) -> None:
-        # BUG (BL-047 B1): the wp: namespace is hard-coded to export/1.2/. A WXR 1.1 export reads every
+        # REGRESSION (BL-047 B1): the wp: namespace is hard-coded to export/1.2/. A WXR 1.1 export reads every
         # wp:status / wp:post_type as missing, so drafts are PUBLISHED and attachments become posts.
         contract = audit_source(WXR_LEGACY)
         pages = _pages_by_slug(contract)
@@ -421,30 +417,109 @@ class KnownDataLossBugTests(unittest.TestCase):
         self.assertNotIn("legacy-logo", pages)
         self.assertEqual(contract["summary"]["attachmentCount"], 1)
 
-    def test_wxr_1_1_draft_currently_leaks_as_published(self) -> None:
-        # Pins today's (wrong) behaviour so the leak is visible in the suite until B1 is fixed.
-        pages = _pages_by_slug(audit_source(WXR_LEGACY))
-        self.assertEqual(pages["legacy-secret-draft"]["status"], "publish")
-
-    @unittest.expectedFailure
     def test_plain_permalink_pages_get_distinct_routes(self) -> None:
-        # BUG (BL-047 B2): with the "Plain" permalink setting every link is /?page_id=N or /?p=N, so every
+        # REGRESSION (BL-047 B2): with the "Plain" permalink setting every link is /?page_id=N or /?p=N, so every
         # page and post collapses onto route "/" and they overwrite each other in the Astro build.
         contract = audit_source(WXR_PLAIN)
         routes = [p["route"] for p in contract["pages"]]
         self.assertEqual(len(routes), len(set(routes)), routes)
 
-    def test_plain_permalink_collision_is_currently_total(self) -> None:
-        routes = {p["route"] for p in audit_source(WXR_PLAIN)["pages"]}
-        self.assertEqual(routes, {"/"})
-
-    @unittest.expectedFailure
     def test_seo_title_templates_are_not_copied_literally(self) -> None:
-        # BUG (BL-047 B3): Yoast/Rank Math titles are often templates (%%title%% %%sep%% %%sitename%%);
+        # REGRESSION (BL-047 B3): Yoast/Rank Math titles are often templates (%%title%% %%sep%% %%sitename%%);
         # they are copied verbatim into <title> and the page H1.
         pages = _pages_by_slug(audit_source(WXR_SEO_VARS))
         for slug in ("sourdough-basics", "rye-explained"):
             self.assertNotIn("%", pages[slug]["title"] or "")
+
+
+class PlainPermalinkHardeningTests(unittest.TestCase):
+    """0.4.1 hardening around the BL-047 fixes: subdirectory installs, nested pages, shared slugs,
+    custom post type query links, canonical rewriting, templated SEO meta and publish dates."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.contract = audit_source(WXR_PLAIN_EDGE)
+        cls.by_title = {p["rawTitle"]: p for p in cls.contract["pages"]}
+
+    def test_wxr_1_1_statuses_are_read(self) -> None:
+        self.assertEqual(self.by_title["Secret Glaze Recipe"]["status"], "draft")
+        self.assertEqual(self.contract["summary"]["draftCount"], 2)
+        self.assertIn("portfolio", self.contract["summary"]["postTypes"])
+
+    def test_every_route_is_distinct_and_nested_under_the_install_path(self) -> None:
+        routes = {t: p["route"] for t, p in self.by_title.items()}
+        self.assertEqual(len(set(routes.values())), len(routes), routes)
+        self.assertEqual(routes["Home"], "/blog/")
+        self.assertEqual(routes["About"], "/blog/about/")
+        self.assertEqual(routes["Our Team"], "/blog/about/team/")
+        self.assertEqual(routes["Hiring Team"], "/blog/careers/team/")
+        self.assertEqual(routes["Kiln Build"], "/blog/kiln-build/")
+        self.assertEqual(routes["Secret Glaze Recipe"], "/_wp-unpublished/50/")
+
+    def test_shared_slug_collision_keeps_first_published_and_records_the_move(self) -> None:
+        self.assertEqual(self.by_title["About Our Glazes"]["route"], "/blog/about-30/")
+        self.assertEqual(self.contract["summary"]["routeCollisionCount"], 1)
+        self.assertEqual(
+            self.contract["routeCollisions"],
+            [{"route": "/blog/about/", "keptSlug": "about", "slug": "about", "movedTo": "/blog/about-30/"}],
+        )
+
+    def test_plain_canonicals_point_at_the_new_route(self) -> None:
+        for page in self.contract["pages"]:
+            self.assertNotIn("?", page["canonical"] or "", page["rawTitle"])
+        self.assertEqual(self.by_title["About"]["canonical"], "https://edge-fixture.example/blog/about/")
+        self.assertEqual(self.by_title["About Our Glazes"]["canonical"], "https://edge-fixture.example/blog/about-30/")
+        self.assertIsNone(self.by_title["Secret Glaze Recipe"]["canonical"])
+
+    def test_seo_templates_expand_or_fall_back(self) -> None:
+        glazes = self.by_title["About Our Glazes"]
+        self.assertEqual(glazes["title"], "About Our Glazes - Kiln & Clay Studio")
+        self.assertEqual(glazes["metaDescription"], "Glazes & firing…")
+        # %currentyear% cannot be resolved offline: fall back to the raw post title, never a literal template.
+        self.assertEqual(self.by_title["Kiln Build"]["title"], "Kiln Build")
+
+    def test_ingest_pub_dates_are_iso_and_zero_dates_are_dropped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            _ingest_apply(WXR_PLAIN_EDGE, out)
+            pages_dir = out / "src" / "content" / "pages"
+            fm = {}
+            for md in pages_dir.glob("*.md"):
+                data = _frontmatter(md.read_text(encoding="utf-8"))
+                fm[data["title"]] = data
+            self.assertEqual(fm["Kiln Build"]["pubDate"], "2024-06-02T08:15:00")
+            self.assertEqual(fm["Secret Glaze Recipe"]["pubDate"], "2024-07-01T12:00:00")
+            self.assertTrue(fm["Secret Glaze Recipe"]["draft"])
+            self.assertNotIn("pubDate", fm["Zero Date Draft"])
+            redirects = (out / "public" / "_redirects").read_text(encoding="utf-8")
+            self.assertNotIn("_wp-unpublished", redirects)
+            self.assertNotIn("zero-date-draft", redirects)
+
+
+class WpHelperUnitTests(unittest.TestCase):
+    def test_seo_template_detection_is_narrow(self) -> None:
+        from legends_astro.auditor import _expand_wp_seo_template
+
+        ctx = {"title": "T", "sep": "-", "sitename": "S", "page": ""}
+        self.assertEqual(_expand_wp_seo_template("50% off 100% wool", ctx), "50% off 100% wool")
+        self.assertEqual(_expand_wp_seo_template("%%sep%% %%title%% %%sep%% %%page%% %%sep%% %%sitename%%", ctx), "T - S")
+        self.assertIsNone(_expand_wp_seo_template("%customfield(price)% %title%", ctx))
+
+    def test_pub_date_normalization(self) -> None:
+        from legends_astro.auditor import _normalize_wp_pub_date
+
+        self.assertEqual(_normalize_wp_pub_date("2024-03-01 09:30:00"), "2024-03-01T09:30:00")
+        self.assertEqual(_normalize_wp_pub_date("2024-03-01T09:30:00Z"), "2024-03-01T09:30:00Z")
+        self.assertEqual(_normalize_wp_pub_date("2024-03-01"), "2024-03-01")
+        for bad in ("", None, "0000-00-00 00:00:00", "2024-02-30 00:00:00", "yesterday", "2024-03-01 25:00:00"):
+            self.assertIsNone(_normalize_wp_pub_date(bad), bad)
+
+    def test_slug_segments_cannot_escape_the_route(self) -> None:
+        from legends_astro.auditor import _wp_raw_route
+
+        self.assertEqual(_wp_raw_route("https://x.example/?p=1", "..", "1", published=False)[0], "/_wp-unpublished/1/")
+        self.assertEqual(_wp_raw_route("https://x.example/?p=2", "a/../b", "2", published=True)[0], "/a-..-b/")
+        self.assertEqual(_wp_raw_route("", "", "", published=True), ("/", False))
 
 
 if __name__ == "__main__":

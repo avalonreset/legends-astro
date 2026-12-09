@@ -132,6 +132,15 @@ You have two architectural choices when moving from WordPress to Astro:
 2. **Headless WordPress (keeping WordPress as editor):**
    - Use Astro v7 Content Layer custom loaders or fetch from `https://<wp-site>/wp-json/wp/v2/posts` at build time inside a loader in `src/content.config.ts`. See `vendor/astro-docs/src/content/docs/en/guides/cms/wordpress.mdx`.
 
+#### Plain permalinks, drafts, and SEO templates
+
+- **Export versions:** WXR 1.1 and 1.2 exports are both read with their own `wp:` namespace, so drafts, scheduled and private items stay drafts and attachments never become posts.
+- **"Plain" permalink sites (`?page_id=7`, `?p=9`, `?portfolio=slug`):** every item is routed by its slug under the site's install path (`/services/`, `/blog/about/team/` for nested pages). Canonicals point at the new route, never at the old query URL. Never-published items without a slug get a private `/_wp-unpublished/<id>/` route and stay `draft: true`.
+- **Route collisions:** when two items would claim the same route (for example a post and a page sharing a slug on a Plain site), the first published item keeps it and the other moves to `<route>-<post_id>/`. Every move is listed in `routeCollisions` in `migration-contract.json`; review it before cutover.
+- **Known limit:** Cloudflare `_redirects` cannot match query strings, so `ingest` cannot 301 `/?page_id=7` to `/services/`. Add a Cloudflare Worker, a Redirect Rule on the query string, or a server rule (for example nginx `if ($arg_page_id = 7)`) for those legacy URLs.
+- **Yoast / Rank Math templates:** title and description templates (`%%title%% %%sep%% %%sitename%%`, `%title% %sep% %sitename%`) are expanded offline with the post title, site name, excerpt and first category, using the default `-` separator. Any variable that cannot be resolved offline (`%%currentyear%%`, custom fields) falls back to the raw post title or excerpt instead of shipping a literal template.
+- **Dates:** each entry keeps its WordPress publish date as ISO `pubDate` frontmatter; zeroed `0000-00-00` dates are dropped.
+
 ### Preserving an existing Node/backend request handler
 
 When extracting static pages from an existing Node application (where `server.mjs` or an origin server handles auth, cookies, webhooks, CSP, and consent-gated analytics):

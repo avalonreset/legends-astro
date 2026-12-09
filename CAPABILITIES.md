@@ -1,6 +1,6 @@
 # Capabilities and verification scope
 
-Module: `legends-astro` **0.4.0** (successor to `legends-astro-kit` 0.1.0), verified **2026-11-25**.
+Module: `legends-astro` **0.4.1** (successor to `legends-astro-kit` 0.1.0), verified **2026-12-09**.
 
 ## Executed and verified in `legends-astro v0.4.0`
 
