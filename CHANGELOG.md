@@ -15,6 +15,7 @@
 - WordPress titles, site name and tagline collapse Unicode line separators (`U+2028`, `U+2029`, `U+0085`), so Astro's YAML parser and `verify-build` read the same frontmatter.
 - Known limit: Cloudflare `_redirects` cannot match query strings, so Plain-permalink legacy URLs (`/?page_id=7`) need a Worker, Redirect Rule or server rule for their 301s.
 - Added hermetic WordPress fixture suites (WXR 1.2, WXR 1.1, Plain permalinks including a subdirectory install, SEO template variables, REST JSON) covering import, ingest, scaffold, sitemap and verify-build paths.
+- Synced the bundled `cto-legends` router skill to the current canonical version (`ff90a8bd2348`).
 
 ## 0.4.0 - 2026-11-25
 

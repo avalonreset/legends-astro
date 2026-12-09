@@ -1,8 +1,8 @@
 # Release readiness
 
-Release: `legends-astro` 0.4.0. Release date: 2026-11-25.
+Release: `legends-astro` 0.4.1. Release date: 2026-12-09.
 
-Status: `0.4.0` release verified across offline Python unit tests, Node doctor and source-manifest negative tests, canary `astro@7.4.13` build and parity verification, clean-environment wheel/sdist installation, and `legends-empire` knowledge-pack attachment.
+Status: `0.4.1` patch release (WordPress import data-loss fixes) verified across 148 offline Python tests including hermetic WordPress WXR/REST fixture suites. The `0.4.0` baseline was verified across offline Python unit tests, Node doctor and source-manifest negative tests, canary `astro@7.4.13` build and parity verification, clean-environment wheel/sdist installation, and `legends-empire` knowledge-pack attachment.
 
 | Gate | State |
 |---|---|
