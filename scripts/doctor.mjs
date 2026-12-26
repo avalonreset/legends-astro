@@ -11,9 +11,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyRoot } from "./verify-sources.mjs";
 
-export const EXPECTED_ASTRO = "7.4.13";
-export const LATEST_REVIEWED_ASTRO = "7.4.13";
+export const EXPECTED_ASTRO = "7.5.3";
+export const LATEST_REVIEWED_ASTRO = "7.5.3";
 export const SUPPORTED_ASTRO_MAJOR = 7;
+export const CLOUDFLARE_V15_MIN_ASTRO = "7.5.0";
 export const EXPECTED_BIN = "bin/astro.mjs";
 export const ENGINE_MIN_NODE = "22.23.4";
 export const ENGINE_MIN_NODE_7_4 = "22.23.4";
@@ -25,6 +26,19 @@ export const CONFIG_CANDIDATES = Object.freeze([
   "astro.config.mts",
   "astro.config.cjs",
   "astro.config.cts",
+]);
+export const CLOUDFLARE_CONFIG_CANDIDATES = Object.freeze([
+  "cloudflare.config.ts",
+  "cloudflare.config.mts",
+  "cloudflare.config.mjs",
+  "cloudflare.config.js",
+  "cloudflare.config.cts",
+  "cloudflare.config.cjs",
+]);
+export const LEGACY_WRANGLER_CONFIGS = Object.freeze([
+  "wrangler.json",
+  "wrangler.jsonc",
+  "wrangler.toml",
 ]);
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -570,6 +584,129 @@ function inspectStructureAndTraps(projectRoot) {
   };
 }
 
+function stripJsComments(source) {
+  return String(source || "")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:\\])\/\/[^\r\n]*/g, "$1");
+}
+
+function inspectCloudflareAdapter(projectRoot, pkg, astroVersionText, configInfo) {
+  const cfAdapterSpec = depSpec(pkg, "@astrojs/cloudflare");
+  const cfAdapterInstalled = installedPackage(projectRoot, "@astrojs/cloudflare");
+  const cfCliSpec = depSpec(pkg, "cf");
+  const cfCliInstalled = installedPackage(projectRoot, "cf");
+  const wranglerSpec = depSpec(pkg, "wrangler");
+  const wranglerInstalled = installedPackage(projectRoot, "wrangler");
+
+  const cloudflareConfigs = CLOUDFLARE_CONFIG_CANDIDATES.filter((name) =>
+    fs.existsSync(path.join(projectRoot, name)),
+  );
+  const legacyWranglerConfigs = LEGACY_WRANGLER_CONFIGS.filter((name) =>
+    fs.existsSync(path.join(projectRoot, name)),
+  );
+
+  const declaredCf = declaredAstroVersion(cfAdapterSpec);
+  const installedCfVer = cfAdapterInstalled.version ? parseVersion(cfAdapterInstalled.version) : null;
+  const declaredCfVer = declaredCf?.text ? parseVersion(declaredCf.text) : null;
+  const effectiveCfVer = installedCfVer ?? declaredCfVer;
+  const present = Boolean(cfAdapterSpec || cfAdapterInstalled.present);
+  const isV15OrHigher = Boolean(present && effectiveCfVer && effectiveCfVer.major >= 15);
+
+  const warnings = [];
+  const residuals = [];
+  let removedConfigPathOption = false;
+
+  if (cfAdapterInstalled.malformed) {
+    residuals.push(
+      residual(
+        "cloudflare_adapter_malformed",
+        `node_modules/@astrojs/cloudflare/package.json is malformed: ${cfAdapterInstalled.error}`,
+      ),
+    );
+  }
+
+  if (isV15OrHigher) {
+    const astroParsed = astroVersionText ? parseVersion(astroVersionText) : null;
+    const minAstro = parseVersion(CLOUDFLARE_V15_MIN_ASTRO);
+    if (astroParsed && !versionGte(astroParsed, minAstro)) {
+      residuals.push(
+        residual(
+          "cloudflare_v15_astro_peer_unsatisfied",
+          `@astrojs/cloudflare@${effectiveCfVer.text} requires astro ^${CLOUDFLARE_V15_MIN_ASTRO}, but project resolves astro@${astroParsed.text}. Upgrade astro to ${EXPECTED_ASTRO} or later.`,
+        ),
+      );
+    }
+
+    if (legacyWranglerConfigs.length > 0 && cloudflareConfigs.length === 0) {
+      residuals.push(
+        residual(
+          "cloudflare_v15_legacy_wrangler_config",
+          `Found legacy Wrangler config (${legacyWranglerConfigs.join(", ")}) without cloudflare.config.ts. @astrojs/cloudflare@15+ fails astro build until migrated (run: npx cf migrate --bundler vite).`,
+        ),
+      );
+    }
+
+    if (configInfo?.path) {
+      const configAbs = path.join(projectRoot, configInfo.path);
+      try {
+        const st = fs.statSync(configAbs);
+        if (st.isFile() && st.size <= 512 * 1024) {
+          const stripped = stripJsComments(fs.readFileSync(configAbs, "utf8"));
+          if (/@astrojs\/cloudflare/.test(stripped) && /\bconfigPaths?\s*:/.test(stripped)) {
+            removedConfigPathOption = true;
+            residuals.push(
+              residual(
+                "cloudflare_v15_removed_config_path",
+                `${configInfo.path} passes removed configPath/configPaths option to @astrojs/cloudflare. @astrojs/cloudflare@15+ dropped configPath and always loads root cloudflare.config.ts.`,
+              ),
+            );
+          }
+        }
+      } catch {
+        // read-only hint inspection; ignore unreadable config
+      }
+    }
+
+    if (wranglerSpec || wranglerInstalled.present) {
+      warnings.push({
+        code: "cloudflare_v15_legacy_wrangler_dep",
+        message: "wrangler is still declared or installed; @astrojs/cloudflare@15+ replaces wrangler with the cf CLI.",
+      });
+    }
+
+    if (!cfCliSpec && !cfCliInstalled.present) {
+      warnings.push({
+        code: "cloudflare_v15_cf_cli_missing",
+        message: "@astrojs/cloudflare@15+ uses the cf CLI (npm install --save-dev cf) for cloudflare.config.ts, cf dev, and cf deploy.",
+      });
+    }
+
+    warnings.push({
+      code: "cloudflare_v15_output_dir",
+      message: "@astrojs/cloudflare@15+ writes SSR build output to .cloudflare/output/v1/ instead of dist/ (static builds without the adapter still emit dist/).",
+    });
+  }
+
+  return {
+    cloudflare: {
+      present,
+      declaredSpec: cfAdapterSpec,
+      declared: declaredCf?.text ?? null,
+      installed: cfAdapterInstalled.version ?? null,
+      isV15OrHigher,
+      cfCliDeclared: Boolean(cfCliSpec),
+      cfCliInstalled: Boolean(cfCliInstalled.present && !cfCliInstalled.malformed),
+      wranglerDeclared: Boolean(wranglerSpec),
+      cloudflareConfig: cloudflareConfigs[0] || null,
+      legacyWranglerConfigs,
+      removedConfigPathOption,
+      outputDir: isV15OrHigher ? ".cloudflare/output/v1" : "dist",
+    },
+    residuals,
+    warnings,
+  };
+}
+
 function inspectOptionalCheck(projectRoot, pkg) {
   const checkSpec = depSpec(pkg, "@astrojs/check");
   const tsSpec = depSpec(pkg, "typescript");
@@ -742,6 +879,20 @@ function inspectProjectUnchecked(projectRoot, runtime = {}) {
       note: "not inspected yet",
     },
     structure: null,
+    cloudflare: {
+      present: false,
+      declaredSpec: null,
+      declared: null,
+      installed: null,
+      isV15OrHigher: false,
+      cfCliDeclared: false,
+      cfCliInstalled: false,
+      wranglerDeclared: false,
+      cloudflareConfig: null,
+      legacyWranglerConfigs: [],
+      removedConfigPathOption: false,
+      outputDir: "dist",
+    },
     check: { optional: true, usable: false },
     warnings: [],
     residuals: [],
@@ -896,6 +1047,16 @@ function inspectProjectUnchecked(projectRoot, runtime = {}) {
   warnings.push(...check.warnings);
   report.check = check.check;
 
+  const cfCheck = inspectCloudflareAdapter(
+    resolved,
+    pkg,
+    report.astro.installed ?? report.astro.declared,
+    report.config,
+  );
+  residuals.push(...cfCheck.residuals);
+  warnings.push(...cfCheck.warnings);
+  report.cloudflare = cfCheck.cloudflare;
+
   report.warnings = warnings;
   report.residuals = residuals;
   report.ok = residuals.length === 0;
@@ -983,6 +1144,11 @@ if (isMain(import.meta.url)) {
         `node ${report.node.version} ${report.node.status}`,
         `astro declared=${report.astro.declared ?? "none"} installed=${report.astro.installed ?? "none"} lock=${report.astro.lock ?? "none"}`,
         `config ${report.config.status}${report.config.path ? ` ${report.config.path}` : ""}`,
+        ...(report.cloudflare?.present
+          ? [
+              `cloudflare adapter=${report.cloudflare.installed ?? report.cloudflare.declared ?? "declared"} config=${report.cloudflare.cloudflareConfig ?? "none"} output=${report.cloudflare.outputDir}`,
+            ]
+          : []),
         `check usable=${report.check.usable} (optional)`,
       ];
       for (const warning of report.warnings) lines.push(`warning ${warning.code}: ${warning.message}`);

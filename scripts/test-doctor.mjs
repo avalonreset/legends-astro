@@ -145,7 +145,124 @@ function codes(report) {
   } finally {
     cleanup(root);
   }
-  console.log("ok: Astro 7.4.2 passes default v7 mode and fails strict-pin 7.4.13 mode");
+  console.log("ok: Astro 7.4.2 passes default v7 mode and fails strict-pin 7.5.3 mode");
+}
+
+// 4b. @astrojs/cloudflare@15.0.0 compatibility diagnostics
+{
+  // (a) v15 + astro 7.4.13 -> fails peer check
+  const rootPeer = tmpProject("cf-v15-peer");
+  try {
+    writeJson(path.join(rootPeer, "package.json"), {
+      name: "cf-v15-peer",
+      private: true,
+      dependencies: { astro: "7.4.13", "@astrojs/cloudflare": "^15.0.0" },
+      devDependencies: { cf: "^1.4.0" },
+    });
+    seedNpmLock(rootPeer, { rootAstro: "7.4.13", locked: "7.4.13" });
+    seedAstroInstall(rootPeer, { version: "7.4.13" });
+    const report = inspectProject(rootPeer, { nodeVersion: TESTED_NODE });
+    assert.equal(report.ok, false);
+    assert.ok(codes(report).includes("cloudflare_v15_astro_peer_unsatisfied"));
+    assert.equal(report.cloudflare.isV15OrHigher, true);
+    assert.equal(report.cloudflare.outputDir, ".cloudflare/output/v1");
+  } finally {
+    cleanup(rootPeer);
+  }
+
+  // (b) v15 + astro 7.5.3 + legacy wrangler.jsonc without cloudflare.config.ts -> fails
+  const rootWrangler = tmpProject("cf-v15-wrangler");
+  try {
+    writeJson(path.join(rootWrangler, "package.json"), {
+      name: "cf-v15-wrangler",
+      private: true,
+      dependencies: { astro: EXPECTED_ASTRO, "@astrojs/cloudflare": "15.0.0" },
+      devDependencies: { wrangler: "^4.0.0" },
+    });
+    seedNpmLock(rootWrangler);
+    seedAstroInstall(rootWrangler);
+    writeRaw(path.join(rootWrangler, "wrangler.jsonc"), '{ "name": "legacy-app" }\n');
+    const report = inspectProject(rootWrangler, { nodeVersion: TESTED_NODE });
+    assert.equal(report.ok, false);
+    assert.ok(codes(report).includes("cloudflare_v15_legacy_wrangler_config"));
+    assert.ok(report.warnings.some((w) => w.code === "cloudflare_v15_legacy_wrangler_dep"));
+    assert.ok(report.warnings.some((w) => w.code === "cloudflare_v15_cf_cli_missing"));
+    assert.ok(report.warnings.some((w) => w.code === "cloudflare_v15_output_dir"));
+  } finally {
+    cleanup(rootWrangler);
+  }
+
+  // (c) v15 + removed configPath in astro.config.mjs -> fails
+  const rootCfgPath = tmpProject("cf-v15-configpath");
+  try {
+    writeJson(path.join(rootCfgPath, "package.json"), {
+      name: "cf-v15-configpath",
+      private: true,
+      dependencies: { astro: EXPECTED_ASTRO, "@astrojs/cloudflare": "15.0.0" },
+      devDependencies: { cf: "^1.4.0" },
+    });
+    seedNpmLock(rootCfgPath);
+    seedAstroInstall(rootCfgPath);
+    writeRaw(path.join(rootCfgPath, "cloudflare.config.ts"), "export default {};\n");
+    writeRaw(
+      path.join(rootCfgPath, "astro.config.mjs"),
+      'import cloudflare from "@astrojs/cloudflare";\nexport default { adapter: cloudflare({ configPath: "./wrangler.jsonc" }) };\n',
+    );
+    const report = inspectProject(rootCfgPath, { nodeVersion: TESTED_NODE });
+    assert.equal(report.ok, false);
+    assert.ok(codes(report).includes("cloudflare_v15_removed_config_path"));
+    assert.equal(report.cloudflare.removedConfigPathOption, true);
+  } finally {
+    cleanup(rootCfgPath);
+  }
+
+  // (d) v15 + astro 7.5.3 + cloudflare.config.ts + cf CLI (commented configPath ignored) -> passes
+  const rootClean = tmpProject("cf-v15-clean");
+  try {
+    writeJson(path.join(rootClean, "package.json"), {
+      name: "cf-v15-clean",
+      private: true,
+      dependencies: { astro: EXPECTED_ASTRO, "@astrojs/cloudflare": "15.0.0" },
+      devDependencies: { cf: "^1.4.0" },
+    });
+    seedNpmLock(rootClean);
+    seedAstroInstall(rootClean);
+    writeRaw(path.join(rootClean, "cloudflare.config.ts"), 'import { defineConfig } from "cf/config";\nexport default defineConfig({});\n');
+    writeRaw(
+      path.join(rootClean, "astro.config.mjs"),
+      'import cloudflare from "@astrojs/cloudflare";\n// removed configPath: migrated to cloudflare.config.ts\nexport default { adapter: cloudflare() };\n',
+    );
+    const report = inspectProject(rootClean, { nodeVersion: TESTED_NODE });
+    assert.equal(report.ok, true, JSON.stringify(report.residuals));
+    assert.equal(report.cloudflare.cloudflareConfig, "cloudflare.config.ts");
+    assert.equal(report.cloudflare.removedConfigPathOption, false);
+    assert.equal(report.cloudflare.outputDir, ".cloudflare/output/v1");
+    assert.equal(report.warnings.some((w) => w.code === "cloudflare_v15_cf_cli_missing"), false);
+    assert.equal(report.warnings.some((w) => w.code === "cloudflare_v15_legacy_wrangler_dep"), false);
+    assert.ok(report.warnings.some((w) => w.code === "cloudflare_v15_output_dir"));
+  } finally {
+    cleanup(rootClean);
+  }
+
+  // (e) v14 + astro 7.4.13 + wrangler.jsonc -> no v15 false positives
+  const rootV14 = tmpProject("cf-v14-compat");
+  try {
+    writeJson(path.join(rootV14, "package.json"), {
+      name: "cf-v14-compat",
+      private: true,
+      dependencies: { astro: "7.4.13", "@astrojs/cloudflare": "14.4.10" },
+    });
+    seedNpmLock(rootV14, { rootAstro: "7.4.13", locked: "7.4.13" });
+    seedAstroInstall(rootV14, { version: "7.4.13" });
+    writeRaw(path.join(rootV14, "wrangler.jsonc"), '{ "name": "v14-app" }\n');
+    const report = inspectProject(rootV14, { nodeVersion: TESTED_NODE });
+    assert.equal(report.ok, true, JSON.stringify(report.residuals));
+    assert.equal(report.cloudflare.isV15OrHigher, false);
+    assert.equal(report.cloudflare.outputDir, "dist");
+  } finally {
+    cleanup(rootV14);
+  }
+  console.log("ok: @astrojs/cloudflare@15 diagnostics (peer floor, legacy wrangler, removed configPath, clean v15, v14 compat)");
 }
 
 // 5. Legacy Astro v6 fails both modes

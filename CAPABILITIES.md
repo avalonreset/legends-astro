@@ -1,18 +1,18 @@
 # Capabilities and verification scope
 
-Module: `legends-astro` **0.4.1** (successor to `legends-astro-kit` 0.1.0), verified **2026-12-09**.
+Module: `legends-astro` **0.4.2** (successor to `legends-astro-kit` 0.1.0), verified **2026-12-26**.
 
-## Executed and verified in `legends-astro v0.4.0`
+## Executed and verified in `legends-astro v0.4.2`
 
 - **Dual CLI & Router Contract:** Python CLI (`python -m legends_astro` / `legends-astro`) and Node helpers (`scripts/doctor.mjs`, `scripts/verify-sources.mjs`, `scripts/twin.mjs`) with zero mandatory Python or Node package dependencies.
 - **Shared Network & Filesystem Safety (`net_safety.py`):**
   - CWE-918 SSRF & DNS-rebinding IP pinning (rejects loopback, RFC1918 private, CGNAT `100.64/10`, link-local/metadata, IPv4-mapped IPv6, unspecified, and multicast/reserved ranges), explicit `--allow-host` allowlisting, `https://` default (`--allow-http` opt-in), manual redirect hop validation (max 5 hops), bounded streaming reads, and strict TLS 1.2+ CA verification.
   - CWE-59 symlink-chain refusal, Windows Controlled Folder Access refusal, CWE-22 path containment, `O_CREAT | O_EXCL` no-clobber writes, and CWE-776 XXE-safe XML parsing.
 - **Project, Module & Optional Ecosystem Readiness (`doctor`):**
-  - Verifies Node runtime against Astro v7.4.13 engine requirements (`>=22.23.4`, tested canary baseline `24.15.0`, compatible warning on odd majors such as `v25.9.0`).
+  - Verifies Node runtime against Astro v7.5.3 engine requirements (`>=22.23.4`, tested canary baseline `24.15.0`, compatible warning on odd majors such as `v25.9.0`).
   - Supports `npm` (`package-lock.json`), `pnpm` (`pnpm-lock.yaml`), `yarn` (`yarn.lock`), and `bun` (`bun.lock` / `bun.lockb`) without mutating consumer lockfiles.
-  - Detects legacy `src/content/config.ts` paths, on-demand routes (`prerender = false`), optional `@astrojs/check` + `typescript` availability, global `Astronomer.Astro` PATH collisions, and read-only non-blocking `ecosystem` status (`legends-firecrawl`, Playwright).
-  - Live ecosystem probe (`doctor --live`) queries `registry.npmjs.org` for `astro` (`7.4.13`) and 8 official `@astrojs/*` companions (including `@astrojs/cloudflare`) plus `api.github.com/repos/withastro/docs/commits/main`.
+  - Detects legacy `src/content/config.ts` paths, on-demand routes (`prerender = false`), `@astrojs/cloudflare@15+` compatibility traps (`astro ^7.5.0` peer floor, legacy `wrangler.*` without `cloudflare.config.ts`, removed `configPath` option, `cf` CLI, and `.cloudflare/output/v1/` SSR output), optional `@astrojs/check` + `typescript` availability, global `Astronomer.Astro` PATH collisions, and read-only non-blocking `ecosystem` status (`legends-firecrawl`, Playwright).
+  - Live ecosystem probe (`doctor --live`) queries `registry.npmjs.org` for `astro` (`7.5.3`) and 8 official `@astrojs/*` companions (including `@astrojs/cloudflare`) plus `api.github.com/repos/withastro/docs/commits/main`.
 - **Multi-Framework Source Repo Audit (`framework_audit.py` via `source-audit`):**
   - Strictly read-only static inspection (zero JS/TS/Ruby/Go config execution, symlink-chain refusal, path containment, file-size bounds, automatic skipping of `node_modules`/`.git`/`.next`/`.nuxt`/`dist`/`build`/`out`/`.cache`/`.astro`).
   - Auto-detects Next.js (App Router, Pages Router, and hybrid), Nuxt, Gatsby, Vite / Create React App (React, Vue, Svelte, Preact, Solid), Docusaurus, Hugo, Jekyll, Eleventy / 11ty, and SvelteKit while preserving precedence for `raw-capture/manifest.json`, Firecrawl JSON/dirs, WordPress WXR/REST, and HTML trees.
@@ -28,8 +28,8 @@ Module: `legends-astro` **0.4.1** (successor to `legends-astro-kit` 0.1.0), veri
   - Preview-first (`planSha256` -> `--apply --confirm-plan <sha256>`) greenfield generator with `--preset agency|blog|local-business`, `--trailing-slash always|never|ignore`, `--site`, `--with-sitemap` / `--no-sitemap`, and `--staging-lock`. Emits Content Layer collections (`src/content.config.ts` with `glob()` + `astro/zod`), `isPublished` filtering of drafts and future `pubDate` in production, zero-dependency `src/pages/rss.xml.ts`, `BaseLayout` + `BlogPostLayout` with `Organization`/`LocalBusiness` + `BlogPosting` + `BreadcrumbList` JSON-LD, and repo-local `ASTRO-BUILD-GUIDELINES.md`.
 - **Day-2 Article-to-Live Publisher & Updater (`post`):**
   - Read-only `--list` inventory, preview-first create (`--input` or `--title` + `--body-file`, `--hero` / `--hero-alt`), `--update` preserving `pubDate` and unknown custom frontmatter keys while auto-stamping `updatedDate`, and safe `--rename-from` appending deduplicated, chain-flattened, cycle-checked `301` rules to `public/_redirects`. Enforces strict slug validation, magic-byte image checks with SVG XSS refusal, static read-only `src/content.config.*` detection, and editorial SEO preflight lint.
-- **Astro v7.4.13 Project Scaffolder (`scaffold --mode clone|editorial` & `ingest`):**
-  - Preview-first (`planSha256` -> `--apply --confirm-plan <sha256>`) generation of immediately buildable Astro v7.4.13 projects (`src/content.config.ts` with `glob()` + `astro/zod`, `entry.id`, `src/lib/published.ts`, `404.astro`, `public/_redirects`).
+- **Astro v7.5.3 Project Scaffolder (`scaffold --mode clone|editorial` & `ingest`):**
+  - Preview-first (`planSha256` -> `--apply --confirm-plan <sha256>`) generation of immediately buildable Astro v7.5.3 projects (`src/content.config.ts` with `glob()` + `astro/zod`, `entry.id`, `src/lib/published.ts`, `404.astro`, `public/_redirects`, and `--site` `@astrojs/sitemap` + `public/robots.txt` support across starter, clone, and editorial modes).
   - `--mode clone`: `LegacyDocument.astro` preserving `htmlAttrs`/`bodyAttrs`/`<head>` via `<Fragment set:html={...} />`, plus `--asset-map`, `--decode-cf-email` (real XOR hex decoder), `--strip-trackers`, and `--staging-lock` (Triple-Lock: `public/robots.txt`, `meta robots noindex`, `public/_headers` `X-Robots-Tag`).
   - `--mode editorial`: WordPress/HTML CMS scaffold preserving Custom Post Types, categories/tags, authors, `_thumbnail_id` featured images, Yoast/RankMath SEO titles, and clean Markdown (`<table>`, `<figure>`, `<iframe>`).
 - **Visual Digital Twin & Parity Diff (`twin` & `twin-diff`):**
@@ -39,12 +39,12 @@ Module: `legends-astro` **0.4.1** (successor to `legends-astro-kit` 0.1.0), veri
 - **Post-Build Parity & Quality Gate (`verify-build`):**
   - Verifies route parity, zero draft and scheduled future-`pubDate` route/body/sitemap/RSS leaks (`scheduledEntriesChecked`, `scheduled_post_route_leaked`, `scheduled_post_body_leaked`, `scheduled_post_in_sitemap`), fail-closed `dist/rss.xml` XML/XXE verification (`rss_invalid_xml`), `<title>`/description/canonical/OG/JSON-LD `@type` + valid JSON/H1/Webflow `data-wf-page` parity, required DOM `id` retention, `<style is:inline>` order, internal link/asset + CSS `url()`/`@import` resolution, local-asset SRI check, `--forbid-host`, `--env staging|production`, `trailingSlash` shape parity, XXE-safe sitemap verification, `_redirects` loop/target checks, and zero `/cdn-cgi/` or `[shortcode]` leaks.
   - Emits fail-closed `legends.astro-site-manifest/v1` via `--write-manifest` (never written when verification fails) and enforces Day-2 regressions via `--baseline` (`baseline_route_missing` honoring valid redirects, `baseline_canonical_lost`, `baseline_canonical_changed` unless `--allow-canonical-change`, `baseline_title_lost`, `baseline_description_lost`, `baseline_h1_lost`, `baseline_jsonld_type_lost`, plus `baselineDiff`).
-- **Curated Official Astro v7.4 Documentation Snapshot (`vendor/astro-docs/`):**
-  - 53 official MDX files (56 manifest files including `LICENSE`, `NOTICE`, `README.md`) from `withastro/docs@7f32508fbe63450b15ff4503a7062c847e1cd0e5` (`2026-11-25T13:19:10Z`), including all official `migrate-to-astro/` guides plus RSS, MDX, Markdown content, Endpoints, CMS, and Deploy (Netlify, Vercel) guides, verified offline via SHA-256 hashes and negative self-tests (`scripts/verify-sources.mjs`).
+- **Curated Official Astro v7.5 Documentation Snapshot (`vendor/astro-docs/`):**
+  - 53 official MDX files (56 manifest files including `LICENSE`, `NOTICE`, `README.md`) from `withastro/docs@ebc639ee5894122ce5c7e9ea96daed64a48e5f29` (`2026-12-23T12:37:23Z`), including all official `migrate-to-astro/` guides plus RSS, MDX, Markdown content, Endpoints, CMS, and updated Cloudflare (`cf` / `cloudflare.config.ts`), Netlify, and Vercel Deploy guides, verified offline via SHA-256 hashes and negative self-tests (`scripts/verify-sources.mjs`).
 - **Attachable Empire Knowledge Pack (`knowledge/astro/pack.json`):**
-  - Schema `legends.knowledge-pack/v1` version `0.4.0` with 12 SHA-256 verified files (operational runbooks including agency starter and publishing guidelines, plus templates).
+  - Schema `legends.knowledge-pack/v1` version `0.4.2` with 12 SHA-256 verified files (operational runbooks including agency starter and publishing guidelines, plus templates).
 - **Isolated Static Canary (`canary/`):**
-  - Locked `astro@7.4.13` 4-page static build plus loopback HTTP stub parity tests (`test-canary-static.mjs`, `test-handler-parity.mjs`).
+  - Locked `astro@7.5.3` 4-page static build plus loopback HTTP stub parity tests (`test-canary-static.mjs`, `test-handler-parity.mjs`).
 
 ## Explicit boundaries and exclusions
 

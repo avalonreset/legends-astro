@@ -442,7 +442,7 @@ class TestVendorAssetsAndScaffold(unittest.TestCase):
             )
             self.assertTrue(applied["applied"])
             pkg = json.loads((clone_out / "package.json").read_text(encoding="utf-8"))
-            self.assertEqual(pkg["dependencies"]["astro"], "7.4.13")
+            self.assertEqual(pkg["dependencies"]["astro"], "7.5.3")
             self.assertEqual(pkg["overrides"]["undici"], "^8.13.1")
             self.assertIn("<Fragment set:html={bodyHtml} />", (clone_out / "src" / "layouts" / "LegacyDocument.astro").read_text(encoding="utf-8"))
             self.assertIn("entry.id", (clone_out / "src" / "pages" / "[...slug].astro").read_text(encoding="utf-8"))

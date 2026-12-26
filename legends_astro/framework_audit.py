@@ -1,4 +1,4 @@
-"""Read-only static multi-framework repository auditor for migrating to Astro v7.4."""
+"""Read-only static multi-framework repository auditor for migrating to Astro v7.5."""
 
 from __future__ import annotations
 
@@ -1175,9 +1175,53 @@ def audit_framework_repo(source_path: str | Path, base_url: str | None = None) -
 
     rec_docs = list(_FRAMEWORK_DOCS.get(framework, ["migration", "routing", "content"]))
     if output_rec == "server":
-        for d in ("integration-node", "integration-cloudflare"):
+        for d in ("integration-node", "integration-cloudflare", "deploy-cloudflare"):
             if d not in rec_docs:
                 rec_docs.append(d)
+
+    legacy_wrangler_files = [
+        name for name in ("wrangler.json", "wrangler.jsonc", "wrangler.toml") if (src / name).is_file()
+    ]
+    cloudflare_configs = [
+        name
+        for name in (
+            "cloudflare.config.ts",
+            "cloudflare.config.mts",
+            "cloudflare.config.mjs",
+            "cloudflare.config.js",
+            "cloudflare.config.cts",
+            "cloudflare.config.cjs",
+        )
+        if (src / name).is_file()
+    ]
+    if legacy_wrangler_files and not cloudflare_configs:
+        traps["cloudflare-wrangler-migration"] = {
+            "count": len(legacy_wrangler_files),
+            "files": legacy_wrangler_files,
+            "guidance": (
+                "@astrojs/cloudflare@15+ dropped wrangler and configPath in favor of the cf CLI and root cloudflare.config.ts "
+                "(requires astro ^7.5.0, outputs SSR to .cloudflare/output/v1/). Run `npx cf migrate --bundler vite` before building with @astrojs/cloudflare@15+."
+            ),
+        }
+
+    adapter_guidance: dict[str, Any] = {}
+    if output_rec == "server":
+        adapter_guidance["cloudflare"] = {
+            "adapter": "@astrojs/cloudflare",
+            "versionNote": "v15.0.0+",
+            "minAstroVersion": "7.5.0",
+            "targetAstroVersion": "7.5.3",
+            "cliPackage": "cf",
+            "configFile": "cloudflare.config.ts",
+            "outputDir": ".cloudflare/output/v1",
+            "staticOutputDir": "dist",
+            "removedInV15": ["wrangler", "configPath", "orphaned wrangler.json/wrangler.jsonc/wrangler.toml"],
+            "migrateCommand": "npx cf migrate --bundler vite",
+            "note": (
+                "@astrojs/cloudflare@15+ requires astro ^7.5.0, replaces wrangler with cf + root cloudflare.config.ts, "
+                "and writes SSR output to .cloudflare/output/v1/ (static sites without the adapter still emit dist/)."
+            ),
+        }
 
     # Populate contract pages from discovered routes so downstream tooling works seamlessly
     pages: list[dict[str, Any]] = []
@@ -1256,6 +1300,7 @@ def audit_framework_repo(source_path: str | Path, base_url: str | None = None) -
         "envVars": env_vars,
         "frameworkImportsAndTraps": traps,
         "contentCollections": content_collections,
+        "adapterGuidance": adapter_guidance,
         "recommendedDocs": rec_docs,
     }
 

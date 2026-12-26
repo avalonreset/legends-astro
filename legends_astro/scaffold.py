@@ -1,4 +1,4 @@
-"""Preview-first Astro v7.4.13 project scaffolder (--mode clone | editorial | starter) with CF email decoding, tracker stripping, and Triple-Lock staging."""
+"""Preview-first Astro v7.5.3 project scaffolder (--mode clone | editorial | starter) with CF email decoding, tracker stripping, and Triple-Lock staging."""
 
 from __future__ import annotations
 
@@ -28,11 +28,11 @@ from .net_safety import (
 )
 from .vendor import rewrite_html_assets
 
-ASTRO_TARGET_VERSION = "7.4.13"
+ASTRO_TARGET_VERSION = "7.5.3"
 ASTRO_ENGINE_MIN_NODE = ">=22.23.4"
 SHARP_OVERRIDE = "^0.35.5"
 UNDICI_OVERRIDE = "^8.13.1"
-SITEMAP_TARGET_VERSION = "^3.7.6"
+SITEMAP_TARGET_VERSION = "^3.7.8"
 STARTER_PRESETS = ("agency", "blog", "local-business")
 TRAILING_SLASH_MODES = ("always", "never", "ignore")
 
@@ -292,7 +292,10 @@ def _astro_config_content(
     lines.append("")
     if editorial:
         lines.append("// Optional Astro v7 Fonts API (https://docs.astro.build/en/guides/fonts/)")
-        lines.append("// and @astrojs/sitemap can be added here when moving to production.")
+        if enable_sitemap:
+            lines.append("// can be added here.")
+        else:
+            lines.append("// and @astrojs/sitemap can be added here when moving to production.")
     lines.append("export default defineConfig({")
     if site_url:
         lines.append(f"  site: {json.dumps(site_url)},")
@@ -305,6 +308,22 @@ def _astro_config_content(
         lines.append("  integrations: [sitemap()],")
     lines.append("});")
     return "\n".join(lines) + "\n"
+
+
+def _resolve_enable_sitemap(with_sitemap: bool | None, eff_site: str | None, staging_lock: bool) -> bool:
+    """Shared default for every scaffold mode: explicit flag wins, else on when a site is known and not staging."""
+    if with_sitemap is True:
+        return True
+    if with_sitemap is False:
+        return False
+    return bool(eff_site) and not staging_lock
+
+
+def _production_robots_txt(eff_site: str | None, enable_sitemap: bool) -> str:
+    robots_lines = ["User-agent: *", "Allow: /"]
+    if eff_site and enable_sitemap:
+        robots_lines.append(f"Sitemap: {eff_site.rstrip('/')}/sitemap-index.xml")
+    return "\n".join(robots_lines) + "\n"
 
 
 def _published_helper_content() -> str:
@@ -411,7 +430,7 @@ def _starter_preset_copy(preset: str, site_name: str) -> dict[str, Any]:
         "welcomeTags": ["astro", "agency", "architecture"],
         "welcomeBody": (
             "## Why this starter is structured this way\n\n"
-            "Every route in this project is statically generated with Astro v7.4 using `src/content.config.ts`, `glob()`, "
+            "Every route in this project is statically generated with Astro v7.5 using `src/content.config.ts`, `glob()`, "
             "and `astro/zod`. Drafts and scheduled future posts are filtered out of both index listings and dynamic routes "
             "during production builds.\n\n"
             "## Day-2 publishing workflow\n\n"
@@ -1002,10 +1021,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         plan_file("public/robots.txt", _staging_robots_txt())
         plan_file("public/_headers", _staging_headers_txt())
     else:
-        robots_lines = ["User-agent: *", "Allow: /"]
-        if eff_site and enable_sitemap:
-            robots_lines.append(f"Sitemap: {eff_site.rstrip('/')}/sitemap-index.xml")
-        plan_file("public/robots.txt", "\n".join(robots_lines) + "\n")
+        plan_file("public/robots.txt", _production_robots_txt(eff_site, enable_sitemap))
 
     global_css = """*,
 *::before,
@@ -1347,7 +1363,7 @@ def scaffold_astro_project(
     confirm_plan: str | None = None,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Preview or write an Astro v7.4.13 project in --mode clone, editorial, or starter."""
+    """Preview or write an Astro v7.5.3 project in --mode clone, editorial, or starter."""
     if mode not in ("clone", "editorial", "starter"):
         raise ValueError(f"Unsupported scaffold mode '{mode}'; expected 'clone', 'editorial', or 'starter'.")
 
@@ -1405,6 +1421,7 @@ def scaffold_astro_project(
     starter_meta: dict[str, Any] = {}
     contract: dict[str, Any] = {}
     validated_cli_site = _validate_site_url(site_url)
+    enable_sitemap = False
 
     if mode == "starter":
         eff_site = validated_cli_site
@@ -1412,12 +1429,7 @@ def scaffold_astro_project(
             re.sub(r"[\r\n\t]+", " ", str(name if name is not None else out.name)).strip() or "Agency Site"
         )
         build_format = {"always": "directory", "never": "file", "ignore": "preserve"}[trailing_slash]
-        if with_sitemap is True:
-            enable_sitemap = True
-        elif with_sitemap is False:
-            enable_sitemap = False
-        else:
-            enable_sitemap = bool(eff_site) and not staging_lock
+        enable_sitemap = _resolve_enable_sitemap(with_sitemap, eff_site, staging_lock)
 
         _plan_starter_project(
             out=out,
@@ -1449,8 +1461,10 @@ def scaffold_astro_project(
         build_format = str(rec_cfg.get("build.format", "directory"))
         trailing_slash = str(rec_cfg.get("trailingSlash", "ignore"))
         eff_site = validated_cli_site or _validate_site_url(contract.get("baseUrl"))
+        # Default-on only for an explicit --site (the contract baseUrl is the legacy origin, not a deploy target).
+        enable_sitemap = _resolve_enable_sitemap(with_sitemap, validated_cli_site, staging_lock)
 
-        plan_file("package.json", _package_json_content(out.name))
+        plan_file("package.json", _package_json_content(out.name, include_sitemap=enable_sitemap))
         plan_file(
             "astro.config.mjs",
             _astro_config_content(
@@ -1458,6 +1472,7 @@ def scaffold_astro_project(
                 trailing_slash=trailing_slash,
                 site_url=eff_site,
                 editorial=False,
+                enable_sitemap=enable_sitemap,
             ),
         )
 
@@ -1651,6 +1666,8 @@ const { entry } = Astro.props;
         if staging_lock:
             plan_file("public/robots.txt", _staging_robots_txt())
             plan_file("public/_headers", _staging_headers_txt())
+        elif enable_sitemap:
+            plan_file("public/robots.txt", _production_robots_txt(eff_site, enable_sitemap))
         plan_file(
             "migration-contract.json",
             json.dumps(contract, indent=2) + "\n",
@@ -1665,8 +1682,10 @@ const { entry } = Astro.props;
         build_format = str(rec_cfg.get("build.format", "directory"))
         trailing_slash = str(rec_cfg.get("trailingSlash", "always"))
         eff_site = validated_cli_site or _validate_site_url(contract.get("baseUrl"))
+        # Default-on only for an explicit --site (the contract baseUrl is the legacy origin, not a deploy target).
+        enable_sitemap = _resolve_enable_sitemap(with_sitemap, validated_cli_site, staging_lock)
 
-        plan_file("package.json", _package_json_content(out.name))
+        plan_file("package.json", _package_json_content(out.name, include_sitemap=enable_sitemap))
         plan_file(
             "astro.config.mjs",
             _astro_config_content(
@@ -1674,6 +1693,7 @@ const { entry } = Astro.props;
                 trailing_slash=trailing_slash,
                 site_url=eff_site,
                 editorial=True,
+                enable_sitemap=enable_sitemap,
             ),
         )
 
@@ -2009,6 +2029,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         if staging_lock:
             plan_file("public/robots.txt", _staging_robots_txt())
             plan_file("public/_headers", _staging_headers_txt())
+        elif enable_sitemap:
+            plan_file("public/robots.txt", _production_robots_txt(eff_site, enable_sitemap))
         plan_file(
             "migration-contract.json",
             json.dumps(contract, indent=2) + "\n",
@@ -2115,6 +2137,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         "sourcePath": str(src),
         "outputDir": str(out),
         "stagingLock": staging_lock,
+        "withSitemap": enable_sitemap,
         "decodeCfEmail": decode_cf_email,
         "stripTrackers": strip_trackers_flag,
         "astroVersion": ASTRO_TARGET_VERSION,

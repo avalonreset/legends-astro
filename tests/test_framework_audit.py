@@ -370,6 +370,55 @@ class TestFirecrawlFallbackAndEcosystem(unittest.TestCase):
             ids = [m["id"] for m in res["matches"]]
             self.assertIn(expected_id, ids, f"Query {query!r} did not return {expected_id} in {ids}")
 
+    def test_cloudflare_v15_guidance_and_wrangler_trap_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # SSR Next.js app with legacy wrangler.jsonc and no cloudflare.config.ts
+            repo_legacy = root / "next-wrangler"
+            _write(
+                repo_legacy,
+                "package.json",
+                json.dumps({"dependencies": {"next": "15.0.0", "react": "19.0.0"}}),
+            )
+            _write(repo_legacy, "src/app/page.tsx", "export default function Home() { return <main>Hi</main>; }\n")
+            _write(repo_legacy, "src/app/api/ping/route.ts", "export async function GET() { return Response.json({ ok: true }); }\n")
+            _write(repo_legacy, "wrangler.jsonc", '{ "name": "legacy-worker" }\n')
+
+            contract = audit_source(repo_legacy)
+            fm = contract["frameworkMigration"]
+            self.assertEqual(fm["outputRecommendation"], "server")
+            self.assertIn("deploy-cloudflare", fm["recommendedDocs"])
+            cf_guide = fm["adapterGuidance"]["cloudflare"]
+            self.assertEqual(cf_guide["minAstroVersion"], "7.5.0")
+            self.assertEqual(cf_guide["targetAstroVersion"], "7.5.3")
+            self.assertEqual(cf_guide["cliPackage"], "cf")
+            self.assertEqual(cf_guide["configFile"], "cloudflare.config.ts")
+            self.assertEqual(cf_guide["outputDir"], ".cloudflare/output/v1")
+            self.assertEqual(cf_guide["migrateCommand"], "npx cf migrate --bundler vite")
+            self.assertIn("cloudflare-wrangler-migration", fm["frameworkImportsAndTraps"])
+            self.assertEqual(fm["frameworkImportsAndTraps"]["cloudflare-wrangler-migration"]["files"], ["wrangler.jsonc"])
+
+            # Migrated repo with cloudflare.config.ts does NOT emit legacy wrangler trap
+            repo_migrated = root / "next-cf-config"
+            _write(
+                repo_migrated,
+                "package.json",
+                json.dumps({"dependencies": {"next": "15.0.0", "react": "19.0.0"}}),
+            )
+            _write(repo_migrated, "src/app/page.tsx", "export default function Home() { return <main>Hi</main>; }\n")
+            _write(repo_migrated, "cloudflare.config.ts", 'import { defineConfig } from "cf/config";\nexport default defineConfig({});\n')
+            contract_migrated = audit_source(repo_migrated)
+            self.assertNotIn(
+                "cloudflare-wrangler-migration",
+                contract_migrated["frameworkMigration"]["frameworkImportsAndTraps"],
+            )
+
+        # Vendored cloudflare docs now reflect cloudflare.config.ts + cf CLI
+        cf_docs = lookup_docs(query="cloudflare.config.ts", module_root=MODULE_ROOT)
+        cf_ids = [m["id"] for m in cf_docs["matches"]]
+        self.assertIn("integration-cloudflare", cf_ids)
+        self.assertIn("deploy-cloudflare", cf_ids)
+
     def test_doctor_reports_non_blocking_ecosystem_metadata(self) -> None:
         buf = io.StringIO()
         with redirect_stdout(buf):

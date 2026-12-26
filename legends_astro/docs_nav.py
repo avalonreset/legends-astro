@@ -78,7 +78,7 @@ UPSTREAM_LOCATIONS: list[dict[str, Any]] = [
         "url": "https://registry.npmjs.org/astro/latest",
         "command": "npm view astro version dist-tags.latest engines",
         "useWhen": "Checking the exact current latest Astro version, Node engine floor, and companion package versions (@astrojs/check, @astrojs/mdx, @astrojs/node, @astrojs/cloudflare, @astrojs/sitemap, @astrojs/upgrade).",
-        "verifiedStatus": "200 OK (7.4.13 on 2026-11-25; engines.node >=22.23.4)",
+        "verifiedStatus": "200 OK (7.5.3 on 2026-12-26; engines.node >=22.23.4)",
     },
     {
         "id": "github-withastro-docs-raw",
@@ -87,15 +87,15 @@ UPSTREAM_LOCATIONS: list[dict[str, Any]] = [
         "url": "https://api.github.com/repos/withastro/docs/commits/main",
         "rawTemplate": "https://raw.githubusercontent.com/withastro/docs/<commit>/src/content/docs/en/<topic>.mdx",
         "useWhen": "Fetching clean Markdown/MDX documentation for any Astro guide, CMS integration, or adapter without HTML noise.",
-        "verifiedStatus": "200 OK (commit 7f32508fbe63450b15ff4503a7062c847e1cd0e5 on 2026-11-25)",
+        "verifiedStatus": "200 OK (commit ebc639ee5894122ce5c7e9ea96daed64a48e5f29 on 2026-12-26)",
     },
     {
         "id": "github-withastro-astro-changelog",
         "kind": "github-changelog",
         "title": "Official Astro package CHANGELOG.md",
         "url": "https://raw.githubusercontent.com/withastro/astro/main/packages/astro/CHANGELOG.md",
-        "useWhen": "Inspecting breaking changes, patch fixes, and minor features across Astro 7.4.x+.",
-        "verifiedStatus": "200 OK (verified 2026-11-25)",
+        "useWhen": "Inspecting breaking changes, patch fixes, and minor features across Astro 7.5.x+.",
+        "verifiedStatus": "200 OK (verified 2026-12-26)",
     },
     {
         "id": "astro-docs-mcp",
@@ -103,17 +103,18 @@ UPSTREAM_LOCATIONS: list[dict[str, Any]] = [
         "title": "Official Astro Docs MCP endpoint (search_astro_docs)",
         "url": "https://mcp.docs.astro.build/mcp",
         "useWhen": "Design-time semantic search over rolling latest docs when an unvendored third-party integration or adapter is requested. Do not require as a runtime dependency.",
-        "verifiedStatus": "Streamable HTTP MCP; exposes single tool `search_astro_docs` (verified 2026-11-25)",
+        "verifiedStatus": "Streamable HTTP MCP; exposes single tool `search_astro_docs` (verified 2026-12-26)",
     },
     {
         "id": "dead-ends-to-avoid",
         "kind": "anti-pattern",
         "title": "Known dead URLs and CLI traps agents must avoid",
         "traps": [
-            "https://docs.astro.build/llms.txt and /llms-full.txt return HTTP 404 (verified 2026-11-25). Do not rely on community skills that point there.",
+            "https://docs.astro.build/llms.txt and /llms-full.txt return HTTP 404 (verified 2026-12-26). Do not rely on community skills that point there.",
             "Appending .md to https://docs.astro.build/en/... returns HTTP 404. Read local vendor/astro-docs/ MDX or raw.githubusercontent.com/withastro/docs instead.",
             "Windows winget `Astronomer.Astro` ('Astro CLI') is Apache Airflow, not withastro. Always invoke `node ./node_modules/astro/bin/astro.mjs`.",
             "Astro v6/v7 Content Layer uses `src/content.config.ts` with `glob()` from `astro/loaders` and `z` from `astro/zod`. Legacy `src/content/config.ts`, `type: 'content'`, and `entry.render()` fail.",
+            "@astrojs/cloudflare@15+ dropped `wrangler` and `configPath`, requires `astro ^7.5.0`, uses the `cf` CLI and root `cloudflare.config.ts` (run `npx cf migrate --bundler vite` if legacy `wrangler.*` files exist), and emits SSR builds to `.cloudflare/output/v1/` (static sites without the adapter still emit `dist/`).",
         ],
     },
 ]

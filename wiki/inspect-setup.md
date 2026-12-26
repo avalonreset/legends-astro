@@ -19,16 +19,18 @@ node <legends-astro-root>/scripts/doctor.mjs --project <consumer-root> --json
 | `astro.declared` / `installed` / `lock` | Version pin and consistency across `package.json`, `node_modules/astro`, and lockfile |
 | `lockfile.kind` | Supports `npm` (`package-lock.json`), `pnpm` (`pnpm-lock.yaml`), `yarn` (`yarn.lock`), and `bun` (`bun.lock` / `bun.lockb`). Never replace a user's lockfile to satisfy a tool |
 | `structure` | Detects `src/pages/` count, Astro v6/v7 `src/content.config.ts` vs legacy `src/content/config.ts`, and routes declaring `prerender = false` |
+| `cloudflare` | Inspects `@astrojs/cloudflare` v15+ compatibility: `astro ^7.5.0` peer floor, `cloudflare.config.ts` + `cf` CLI vs legacy `wrangler.*`, removed `configPath`, and `.cloudflare/output/v1/` SSR output |
 | `check.usable` | Reports whether optional `@astrojs/check` and `typescript` are both installed |
 
-## 2. Reviewed Astro and Node versions (2026-11-24)
+## 2. Reviewed Astro and Node versions (2026-12-26)
 
 | Item | Current Latest | Canary Baseline | Notes |
 |---|---|---|---|
-| `astro` | `7.4.13` | `7.4.13` | Always pin exact version in `package.json` (`--save-exact`) for repeatable builds |
+| `astro` | `7.5.3` | `7.5.3` | Always pin exact version in `package.json` (`--save-exact`) for repeatable builds |
 | Node engines | `>=22.23.4` | `v24.15.0` | Even LTS (`22.x`, `24.x`) preferred for release receipts; Node `25.x` runs CLI builds with a warning |
-| `create-astro` | `5.3.2` | `5.3.2` | Use `--yes --no-git --no-ai --template minimal` when scaffolding |
+| `create-astro` | `5.3.3` | `5.3.3` | Use `--yes --no-git --no-ai --template minimal` when scaffolding |
 | `@astrojs/check` | `0.9.12` | `0.9.12` | Optional; requires `typescript` (`^5 \|\| ^6`) |
+| `@astrojs/cloudflare` | `15.0.0` | `15.0.x` | Requires `astro ^7.5.0`, `cf` CLI, and root `cloudflare.config.ts`; outputs SSR to `.cloudflare/output/v1/` |
 
 ## 3. Avoid the Windows PATH collision (`Astronomer.Astro`)
 
@@ -54,7 +56,7 @@ When `doctor` reports `package_json_missing` or `astro_not_installed` on an auth
 
 ```sh
 npm init --yes
-npm install astro@7.4.13 --save-exact
+npm install astro@7.5.3 --save-exact
 ```
 
 (Matches the locked canary baseline in `canary/package.json`.)

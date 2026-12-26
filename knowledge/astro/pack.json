@@ -2,12 +2,12 @@
   "schema": "legends.knowledge-pack/v1",
   "id": "astro",
   "module": "legends-astro",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "entrypoint": "index.md",
   "files": [
     {
       "path": "agency-starter-guidelines.md",
-      "sha256": "cc476f2b6f60e9d673e48a8c6f902b26b364052a56b9b29be683f720811d5c75"
+      "sha256": "d3432aa611b2b11cf524c8b9e1cbc0dac33d4a3a59b33eb09e1e2f893654a13a"
     },
     {
       "path": "content-collections.md",
@@ -15,23 +15,23 @@
     },
     {
       "path": "diagnose-and-upgrade.md",
-      "sha256": "b0ec5515ba98f91a67606ffec90abf5795165d1530bfe561ca0ceb71b7884bd2"
+      "sha256": "986e04ec0bcf58832d2825e263dc26514f75e99bf6500e0f7cfe61ae2dc6c4fb"
     },
     {
       "path": "index.md",
-      "sha256": "846784dd57c711629c136b49fd258d8eb4f2db8c53e1d7d8f8b51471e0e1ae13"
+      "sha256": "a1873b0ebb4053d0e0d686c5c3a905d12b0e02f8f6bf1f28a5b07be0e04fb334"
     },
     {
       "path": "inspect-setup.md",
-      "sha256": "99a9ae0d19c4e796ecd057fbb3a11d17e714959f87b238a5c337735d0fb31106"
+      "sha256": "1013b2ac0961a759b64354973c4ae7862461672167b9db1b78116cf2e7e7dae3"
     },
     {
       "path": "latest-docs-and-ecosystem.md",
-      "sha256": "0e8bc0c8d08e99f7475659272b2a5e45f40cb322df7aa89d6c7c7a18d182b083"
+      "sha256": "c268f1c1676f2edea075e621faf406b7614f7efa4e4ad6f1a5f3414c1d36be7c"
     },
     {
       "path": "migrate-and-wordpress.md",
-      "sha256": "85e4c5e567a3687ce1a439f4f56b4a27b83320ebd9a9b1036c890f2cad8e3ccb"
+      "sha256": "a39b02b8bc8addd1608c2a25744b3750aefd5671b2c7b02c28b5b8009a03fd09"
     },
     {
       "path": "pages-components-styles-scripts.md",
@@ -47,16 +47,16 @@
     },
     {
       "path": "sources.md",
-      "sha256": "875969da43dc98846b830d2a3988cf0dde72a0ff97cf25bb683aac1e392c3260"
+      "sha256": "0fbade9619e20c3d2a210c53e83403fac472007f82e1a5973297f950731de53d"
     },
     {
       "path": "templates/migration-receipt.md",
-      "sha256": "cca6079b82f66f8a0dec168b34da19b369cc3807a948ea5b9ac265385cf137e7"
+      "sha256": "819871c4fe4de9e8064f0dabc837f5a8a76fbcea9865930c807017f6d5fcba7b"
     }
   ],
   "ontology": {
     "suggested_home": "wiki/library/legends-astro/astro",
-    "purpose": "Start Day-1 agency starters, audit multi-framework repos, capture with WAF/SPA fallback, localize assets, scaffold, publish and update Day-2 articles, gate regressions with site manifests, visually twin-diff, and verify Astro v7.4 sites with deterministic migration contracts, dist/ parity gates, and source-cited runbooks.",
+    "purpose": "Start Day-1 agency starters, audit multi-framework repos, capture with WAF/SPA fallback, localize assets, scaffold, publish and update Day-2 articles, gate regressions with site manifests, visually twin-diff, and verify Astro v7.5 sites with deterministic migration contracts, dist/ parity gates, and source-cited runbooks.",
     "kind": "library"
   }
 }

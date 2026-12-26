@@ -292,8 +292,12 @@ class EditorialScaffoldTests(unittest.TestCase):
             self.assertEqual(post["pubDate"], "2024-03-01T10:00:00")
             # Root exists in the export, so no synthetic index page is generated.
             self.assertFalse((out / "src" / "pages" / "index.astro").exists())
-            # Production scaffold: no staging lock files.
-            self.assertFalse((out / "public" / "robots.txt").exists())
+            # Production scaffold with --site: no staging lock files; robots.txt points at the sitemap (BL-061).
+            self.assertFalse((out / "public" / "_headers").exists())
+            self.assertEqual(
+                (out / "public" / "robots.txt").read_text(encoding="utf-8"),
+                "User-agent: *\nAllow: /\nSitemap: https://fixture-bakery.example/sitemap-index.xml\n",
+            )
 
     def test_staging_lock_robots_headers_and_noindex(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -306,7 +310,103 @@ class EditorialScaffoldTests(unittest.TestCase):
 
 
 class StarterSitemapRobotsTests(unittest.TestCase):
-    """Starter scaffold sitemap/robots generation (the only mode that wires @astrojs/sitemap)."""
+    """Sitemap/robots generation: starter, plus clone and editorial (BL-061) through the same code path."""
+
+    SITE = "https://fixture-bakery.example"
+    PROD_ROBOTS = "User-agent: *\nAllow: /\nSitemap: https://fixture-bakery.example/sitemap-index.xml\n"
+
+    def _migration_scaffold(self, out: Path, mode: str, **kwargs) -> dict:
+        return _scaffold_apply(WXR_SITE, out, mode=mode, **kwargs)
+
+    def test_clone_and_editorial_with_site_wire_sitemap_and_robots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            starter = Path(tmp) / "starter"
+            preview = scaffold_astro_project(output_dir=starter, mode="starter", site_url=self.SITE)
+            scaffold_astro_project(
+                output_dir=starter, mode="starter", site_url=self.SITE, apply=True, confirm_plan=preview["planSha256"]
+            )
+            starter_robots = (starter / "public" / "robots.txt").read_text(encoding="utf-8")
+            starter_pkg = json.loads((starter / "package.json").read_text(encoding="utf-8"))
+            for mode in ("clone", "editorial"):
+                with self.subTest(mode=mode):
+                    out = Path(tmp) / mode
+                    res = self._migration_scaffold(out, mode, site_url=self.SITE)
+                    self.assertTrue(res["withSitemap"])
+                    self.assertIn("public/robots.txt", {f["path"] for f in res["plannedFiles"]})
+                    cfg = (out / "astro.config.mjs").read_text(encoding="utf-8")
+                    self.assertIn('import sitemap from "@astrojs/sitemap";', cfg)
+                    self.assertIn("integrations: [sitemap()],", cfg)
+                    self.assertIn(f'site: "{self.SITE}",', cfg)
+                    self.assertNotIn("@astrojs/sitemap can be added here", cfg)
+                    pkg = json.loads((out / "package.json").read_text(encoding="utf-8"))
+                    self.assertEqual(
+                        pkg["dependencies"]["@astrojs/sitemap"], starter_pkg["dependencies"]["@astrojs/sitemap"]
+                    )
+                    robots = (out / "public" / "robots.txt").read_text(encoding="utf-8")
+                    self.assertEqual(robots, self.PROD_ROBOTS)
+                    self.assertEqual(robots, starter_robots)
+                    # Drafts stay out of the sitemap: the integration lists built pages only, and the
+                    # catch-all route builds getCollection("pages", isPublished), the same helper as starter.
+                    published = (out / "src" / "lib" / "published.ts").read_text(encoding="utf-8")
+                    self.assertEqual(
+                        published, (starter / "src" / "lib" / "published.ts").read_text(encoding="utf-8")
+                    )
+                    self.assertIn("if (entry.data.draft === true) return false;", published)
+                    catch_all = (out / "src" / "pages" / "[...slug].astro").read_text(encoding="utf-8")
+                    self.assertIn('await getCollection("pages", isPublished)', catch_all)
+                    drafts = [f for f in res["plannedFiles"] if f.get("draft")]
+                    self.assertTrue(drafts)
+                    for item in drafts:
+                        self.assertIn("draft: true", (out / item["path"]).read_text(encoding="utf-8"))
+
+    def test_clone_and_editorial_without_site_ship_no_sitemap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode in ("clone", "editorial"):
+                with self.subTest(mode=mode):
+                    out = Path(tmp) / mode
+                    res = self._migration_scaffold(out, mode)
+                    # The contract baseUrl is the legacy origin, so it alone does not turn the sitemap on.
+                    self.assertFalse(res["withSitemap"])
+                    self.assertFalse((out / "public" / "robots.txt").exists())
+                    self.assertNotIn("@astrojs/sitemap", json.loads((out / "package.json").read_text(encoding="utf-8"))["dependencies"])
+                    self.assertNotIn("integrations", (out / "astro.config.mjs").read_text(encoding="utf-8"))
+
+    def test_clone_and_editorial_no_sitemap_flag_and_staging_disable_sitemap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode in ("clone", "editorial"):
+                with self.subTest(mode=mode, case="no-sitemap"):
+                    out = Path(tmp) / f"{mode}-nosm"
+                    res = self._migration_scaffold(out, mode, site_url=self.SITE, with_sitemap=False)
+                    self.assertFalse(res["withSitemap"])
+                    self.assertFalse((out / "public" / "robots.txt").exists())
+                    self.assertNotIn("integrations", (out / "astro.config.mjs").read_text(encoding="utf-8"))
+                with self.subTest(mode=mode, case="staging"):
+                    out = Path(tmp) / f"{mode}-staging"
+                    res = self._migration_scaffold(out, mode, site_url=self.SITE, staging_lock=True)
+                    self.assertFalse(res["withSitemap"])
+                    self.assertNotIn("integrations", (out / "astro.config.mjs").read_text(encoding="utf-8"))
+                    self.assertEqual(
+                        (out / "public" / "robots.txt").read_text(encoding="utf-8"), "User-agent: *\nDisallow: /\n"
+                    )
+
+    def test_with_sitemap_flag_changes_clone_plan_sha(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "clone"
+            on = scaffold_astro_project(source_path=WXR_SITE, output_dir=out, mode="clone", site_url=self.SITE)
+            off = scaffold_astro_project(
+                source_path=WXR_SITE, output_dir=out, mode="clone", site_url=self.SITE, with_sitemap=False
+            )
+            self.assertNotEqual(on["planSha256"], off["planSha256"])
+            with self.assertRaises(ValueError):
+                scaffold_astro_project(
+                    source_path=WXR_SITE,
+                    output_dir=out,
+                    mode="clone",
+                    site_url=self.SITE,
+                    with_sitemap=False,
+                    apply=True,
+                    confirm_plan=on["planSha256"],
+                )
 
     def test_sitemap_integration_and_robots_sitemap_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

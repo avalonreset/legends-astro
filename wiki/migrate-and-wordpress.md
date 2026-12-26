@@ -106,7 +106,7 @@ python -m legends_astro vendor-assets \
   --dry-run
 ```
 
-### Step 3: Scaffold Astro v7.4.13 project (`scaffold` or `ingest`)
+### Step 3: Scaffold Astro v7.5.3 project (`scaffold` or `ingest`)
 
 Preview-first (`planSha256` -> `--apply --confirm-plan <sha256>`):
 - Use `--mode clone` for exact DOM fidelity (`LegacyDocument.astro` with `<Fragment set:html={...} />`, `--asset-map`, `--decode-cf-email`, `--strip-trackers`, `--staging-lock`).

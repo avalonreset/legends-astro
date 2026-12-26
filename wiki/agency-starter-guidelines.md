@@ -3,7 +3,7 @@
 Cross-read: [content-collections.md](content-collections.md), [publishing-and-content-ops.md](publishing-and-content-ops.md), [migrate-and-wordpress.md](migrate-and-wordpress.md).
 Vendored official docs: `vendor/astro-docs/src/content/docs/en/guides/content-collections.mdx`, `vendor/astro-docs/src/content/docs/en/recipes/rss.mdx`, `vendor/astro-docs/src/content/docs/en/guides/deploy/index.mdx`.
 
-Use this runbook when a team standardizes on Astro v7.4 across client websites and starts a new project instead of migrating an old one. The goal is a boring, buildable baseline: one Content Layer shape, one publishing filter, one layout shell, and one post-build gate on every client repo.
+Use this runbook when a team standardizes on Astro v7.5 across client websites and starts a new project instead of migrating an old one. The goal is a boring, buildable baseline: one Content Layer shape, one publishing filter, one layout shell, and one post-build gate on every client repo.
 
 ## 1. Start a project (init or scaffold --mode starter)
 
@@ -30,7 +30,7 @@ Rules that protect you:
 - `--preset agency|blog|local-business` (default `agency`) controls starter copy and which JSON-LD business schema is emitted (see Section 6).
 - `--trailing-slash always|never|ignore` (default `always`) sets Astro `trailingSlash` and matching `build.format` (`always` to `directory`, `never` to `file`, `ignore` to `preserve`). Pick one per client and never mix shapes later. Internal links must route through `formatRoute()` from `src/lib/site.ts`.
 - `--site` sets the canonical origin in `astro.config.mjs`. It powers canonical URLs, RSS links, and sitemap emission. Pass the production origin, not a staging URL.
-- `--with-sitemap` / `--no-sitemap` are mutually exclusive. By default `@astrojs/sitemap` is wired only when `--site` is supplied and `--staging-lock` is off. Use `--with-sitemap` to force it and `--no-sitemap` for minimal offline builds.
+- `--with-sitemap` / `--no-sitemap` are mutually exclusive and apply across starter, clone, and editorial scaffold modes. By default `@astrojs/sitemap` and `public/robots.txt` (`Sitemap:`) are wired only when `--site` is supplied and `--staging-lock` is off. Use `--with-sitemap` to force it and `--no-sitemap` for minimal offline builds.
 - `--staging-lock` injects Triple-Lock staging protection: `public/robots.txt` with `Disallow: /`, a `noindex` robots meta in the layout, and `public/_headers` with `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`. Never launch with it still on.
 - `--source` is required only for `--mode clone|editorial`. Do not pass a source for a greenfield starter.
 

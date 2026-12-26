@@ -2,9 +2,9 @@
 
 Cross-read: [index.md](index.md), [inspect-setup.md](inspect-setup.md), [diagnose-and-upgrade.md](diagnose-and-upgrade.md).
 
-## 1. Local snapshot first (45 official Astro v7.4 MDX pages on disk)
+## 1. Local snapshot first (53 official Astro v7.5 MDX pages on disk)
 
-Before browsing the web, search the local verified snapshot (`withastro/docs` commit `87c37b156627418328b8d3d4671320ca20487c79`, retrieved `2026-11-24`, covering `astro@7.4.13` and all 15 official `migrate-to-astro/` framework migration guides):
+Before browsing the web, search the local verified snapshot (`withastro/docs` commit `ebc639ee5894122ce5c7e9ea96daed64a48e5f29`, retrieved `2026-12-26`, covering `astro@7.5.3`, `@astrojs/cloudflare@15.0.0`, and all official `migrate-to-astro/` framework migration guides):
 
 ```sh
 python -m legends_astro docs-lookup "wordpress"
@@ -33,6 +33,7 @@ npm view @astrojs/check version
 npm view @astrojs/mdx version
 npm view @astrojs/node version
 npm view @astrojs/cloudflare version
+npm view cf version
 npm view @astrojs/sitemap version
 npm view @astrojs/rss version
 npm view @astrojs/upgrade version
@@ -43,7 +44,7 @@ Direct HTTPS JSON endpoint (no npm CLI needed):
 
 ### B. Official `withastro/docs` GitHub repository (raw MDX source)
 
-The rendered website `https://docs.astro.build/` always tracks the latest major version, but **does not serve `/llms.txt`, `/llms-full.txt`, or `.md` URL suffixes** (all return HTTP 404 as of `2026-11-24`).
+The rendered website `https://docs.astro.build/` always tracks the latest major version, but **does not serve `/llms.txt`, `/llms-full.txt`, or `.md` URL suffixes** (all return HTTP 404 as of `2026-12-26`).
 Instead, fetch raw English MDX directly from `withastro/docs`:
 
 1. Check latest docs commit:
@@ -64,7 +65,7 @@ Instead, fetch raw English MDX directly from `withastro/docs`:
 
 ### C. Official `withastro/astro` release changelog
 
-To inspect exact patch/minor changes between `7.3.1`, `7.4.2`, and newer releases:
+To inspect exact patch/minor changes across `7.4.x`, `7.5.3`, and newer releases:
 - `https://raw.githubusercontent.com/withastro/astro/main/packages/astro/CHANGELOG.md`
 - `https://api.github.com/repos/withastro/astro/releases/latest`
 

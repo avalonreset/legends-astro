@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 - 2026-12-26
+
+- Upgraded the Astro baseline, scaffold target, doctor strict pin, and canary lock from `astro@7.4.13` to `astro@7.5.3` (`@astrojs/sitemap@^3.7.8`, `engines.node >=22.23.4`), picking up Windows junction/symlink/casing CSS build fixes, redirect-heavy static build speedups, non-AVX2 Linux compiler stability, relocatable server `dist/` output, and `@astrojs/cloudflare@15.0.0` peer compatibility (`astro ^7.5.0`).
+- Refreshed `vendor/astro-docs/` to `withastro/docs@ebc639ee5894122ce5c7e9ea96daed64a48e5f29` (`2026-12-23T12:37:23Z`, 53 official English MDX guides / 56 SHA-256 verified manifest files), updating `@astrojs/cloudflare` and Cloudflare deployment guides to the v15 `cf` CLI and `cloudflare.config.ts` workflow plus updated WordPress migration and Astro 7.5 docs.
+- Added read-only `@astrojs/cloudflare@15+` compatibility diagnostics to `scripts/doctor.mjs` and `legends_astro/framework_audit.py`: flags `astro < 7.5.0` peer mismatches (`cloudflare_v15_astro_peer_unsatisfied`), orphaned legacy `wrangler.json(c)/toml` files without `cloudflare.config.ts` (`cloudflare_v15_legacy_wrangler_config`, advising `npx cf migrate --bundler vite`), removed `configPath`/`configPaths` adapter options in `astro.config.*` (`cloudflare_v15_removed_config_path`), and `.cloudflare/output/v1/` SSR output vs static `dist/`, while preserving zero-residual compatibility for `@astrojs/cloudflare@14.x` and static sites.
+- `scaffold --mode clone` and `--mode editorial` now ship a sitemap and `public/robots.txt` like the starter scaffold. With `--site` (and no `--staging-lock`) they wire `@astrojs/sitemap` into `package.json` and `astro.config.mjs` and write `public/robots.txt` with a `Sitemap:` line for `<site>/sitemap-index.xml`. Drafts and future-dated entries stay out because the sitemap lists built pages only and every route builds from `getCollection("pages", isPublished)`. `--with-sitemap` / `--no-sitemap` now apply to every scaffold mode, and the result reports `withSitemap`. A contract `baseUrl` alone (the legacy origin) does not turn the sitemap on.
+- Updated operational runbooks (`wiki/`, `references/sources.md`, `docs/AGENT-RECIPE.md`) and synced the 12-file `legends.knowledge-pack/v1` pack (`knowledge/astro/pack.json` `0.4.2`).
+
 ## 0.4.1 - 2026-12-09
 
 - Fixed WordPress WXR 1.1 imports publishing drafts: the `wp:` namespace is now read from the export itself (WXR 1.0, 1.1 and 1.2), so `draft`, `future`, `private` and `pending` items stay drafts and attachments are no longer imported as posts.

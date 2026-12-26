@@ -34,16 +34,17 @@ ASTRO_TELEMETRY_DISABLED=1 node ./node_modules/astro/bin/astro.mjs build --verbo
 | `document is not defined` / `window is not defined` during build | Browser DOM API called inside `.astro` frontmatter (`---`) | Move browser code into a client `<script>` tag |
 | Dynamic JS elements (buttons/modals) have no styling | Astro `<style>` is scoped with `data-astro-cid-*` at compile time | Use `<style is:global>` or global CSS for classes attached via `createElement` / `innerHTML` |
 | Critical first-paint `<style>` missing from HTML `<head>` | Compiler extracted `<style>` into `/_astro/*.css` | Add `is:inline` to the critical `<style>` tag in `<head>` |
-| Build fails asking for an adapter (`Cannot use server-rendered pages without an adapter`) | A route sets `export const prerender = false` or config sets `output: 'server'` | Report the on-demand route to the user; do **not** delete routes to force a static build. Install `@astrojs/node` (or target adapter) only when authorized |
+| Build fails asking for an adapter (`Cannot use server-rendered pages without an adapter`) | A route sets `export const prerender = false` or config sets `output: 'server'` | Report the on-demand route to the user; do **not** delete routes to force a static build. Install `@astrojs/node` (or `@astrojs/cloudflare@15+` with `astro ^7.5.0`, `cf`, and `cloudflare.config.ts`) only when authorized |
+| `@astrojs/cloudflare@15+` build fails on `wrangler.*` or `configPath`, or `dist/` is missing | `@astrojs/cloudflare@15.0.0` dropped `wrangler` and `configPath`, requires `astro ^7.5.0`, and writes SSR output to `.cloudflare/output/v1/` | Upgrade to `astro@7.5.3`, replace `wrangler` with `cf`, run `npx cf migrate --bundler vite` to generate root `cloudflare.config.ts`, remove `configPath` from `astro.config.*`, and check `.cloudflare/output/v1/` (static sites without the adapter still emit `dist/`) |
 | `astro` command runs Apache Airflow CLI | Windows `winget` `Astronomer.Astro` on `PATH` | Use `node ./node_modules/astro/bin/astro.mjs` |
 
 ## 3. Upgrading Astro safely
 
 Never upgrade a consumer project's Astro version as an unrequested side effect of an inspection or content edit. When the user explicitly requests an upgrade:
 
-1. Record current `package.json` and lockfile state, and run `legends-astro doctor --project <dir> --live` to see the current upstream latest (`astro@7.4.13`, Node `>=22.23.4`).
+1. Record current `package.json` and lockfile state, and run `legends-astro doctor --project <dir> --live` to see the current upstream latest (`astro@7.5.3`, Node `>=22.23.4`).
 2. Check major breaking changes in `vendor/astro-docs/src/content/docs/en/guides/upgrade-to/v7.mdx`:
    - **v5 -> v7:** `output: 'hybrid'` removed (merged into default `'static'` with per-route `prerender = false`).
    - **v6 -> v7:** Legacy content collections removed in favor of Content Layer (`src/content.config.ts`).
-   - **v7.4.x:** Vite 8, Rust compiler (strict on unclosed non-void HTML tags), Satteri Markdown processor, `compressHTML: 'jsx'`, Astro Fonts API (`<Font preload>`), `ASTRO_DEV_BACKGROUND=0` support, Node engine minimum `>=22.23.4`.
-3. Apply the pinned upgrade using the project's package manager (`npm install astro@7.4.13 --save-exact`), run `astro sync` and `astro build`, and verify the output with `legends-astro verify-build --dist ./dist --project .`.
+   - **v7.5.x:** Vite 8, Rust compiler (strict on unclosed non-void HTML tags, non-AVX2 Linux `SIGILL` fix), Windows junction/symlink/casing CSS build fixes, redirect-heavy static build speedup, relocatable server `dist/`, `file()` loader fail-loudly on parse errors, Satteri Markdown processor, `compressHTML: 'jsx'`, Astro Fonts API (`<Font preload>`), `ASTRO_DEV_BACKGROUND=0` support, Node engine minimum `>=22.23.4`, and `@astrojs/cloudflare@15+` (`astro ^7.5.0` peer, `cf` CLI, `cloudflare.config.ts`).
+3. Apply the pinned upgrade using the project's package manager (`npm install astro@7.5.3 --save-exact`), run `astro sync` and `astro build`, and verify the output with `legends-astro verify-build --dist ./dist --project .`.

@@ -46,7 +46,7 @@ class TestVendoredDocsRefresh(unittest.TestCase):
     def test_53_vendored_guides_and_new_topics_indexed(self) -> None:
         base = lookup_docs(list_all=True, module_root=MODULE_ROOT)
         self.assertEqual(base["vendoredPageCount"], 53)
-        self.assertEqual(base["snapshotCommit"], "7f32508fbe63450b15ff4503a7062c847e1cd0e5")
+        self.assertEqual(base["snapshotCommit"], "ebc639ee5894122ce5c7e9ea96daed64a48e5f29")
 
         all_ids = {item["id"] for item in base["vendoredOfficialDocs"]}
         for new_id in (
@@ -120,8 +120,8 @@ class TestPillar1GreenfieldStarter(unittest.TestCase):
                 self.assertTrue(applied["applied"])
 
                 pkg = json.loads((proj / "package.json").read_text(encoding="utf-8"))
-                self.assertEqual(pkg["dependencies"]["astro"], "7.4.13")
-                self.assertEqual(pkg["dependencies"]["@astrojs/sitemap"], "^3.7.6")
+                self.assertEqual(pkg["dependencies"]["astro"], "7.5.3")
+                self.assertEqual(pkg["dependencies"]["@astrojs/sitemap"], "^3.7.8")
                 self.assertEqual(pkg["overrides"]["sharp"], "^0.35.5")
                 self.assertEqual(pkg["overrides"]["undici"], "^8.13.1")
                 self.assertEqual(pkg["engines"]["node"], ">=22.23.4")

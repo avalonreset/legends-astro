@@ -407,14 +407,14 @@ def cmd_resources(_args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="legends-astro",
-        description="End-to-end multi-framework, WordPress, Webflow, and HTML to Astro v7.4 migration, Visual Digital Twin, build parity verification, and curated docs CLI.",
+        description="End-to-end multi-framework, WordPress, Webflow, and HTML to Astro v7.5 migration, Visual Digital Twin, build parity verification, and curated docs CLI.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     p_doc = sub.add_parser("doctor", help="Inspect module readiness, Node runtime, Astro project pin/lock, and optional live upstream drift.")
     p_doc.add_argument("--project", help="Path to an Astro consumer project to inspect.")
-    p_doc.add_argument("--strict-pin", action="store_true", help="Enforce exact canary pin astro@7.4.13 and Node 24.15.0.")
+    p_doc.add_argument("--strict-pin", action="store_true", help="Enforce exact canary pin astro@7.5.3 and Node 24.15.0.")
     p_doc.add_argument("--live", action="store_true", help="Query live npm registry and GitHub withastro/docs for latest version drift.")
     p_doc.add_argument("--json", action="store_true", help="Emit JSON output (default).")
     p_doc.set_defaults(func=cmd_doctor)
@@ -451,7 +451,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ven.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_ven.set_defaults(func=cmd_vendor_assets)
 
-    p_init = sub.add_parser("init", help="Initialize a greenfield Astro v7.4.13 agency, blog, or local-business starter project (preview-first).")
+    p_init = sub.add_parser("init", help="Initialize a greenfield Astro v7.5.3 agency, blog, or local-business starter project (preview-first).")
     p_init.add_argument("--output", required=True, help="Target Astro project directory.")
     p_init.add_argument("--name", help="Human-readable site or brand name (default: derived from --output directory name).")
     p_init.add_argument("--site", help="Optional canonical site URL for astro.config.mjs, canonicals, RSS, and sitemap.")
@@ -467,7 +467,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_init.set_defaults(func=cmd_init)
 
-    p_scaf = sub.add_parser("scaffold", help="Preview-first Astro v7.4.13 project scaffolder (--mode clone | editorial | starter).")
+    p_scaf = sub.add_parser("scaffold", help="Preview-first Astro v7.5.3 project scaffolder (--mode clone | editorial | starter).")
     p_scaf.add_argument("--source", required=False, help="Source raw-capture/, HTML directory, WordPress export, or Firecrawl source (required for clone/editorial).")
     p_scaf.add_argument("--output", required=True, help="Target Astro project directory.")
     p_scaf.add_argument("--mode", choices=["clone", "editorial", "starter"], default="clone", help="Scaffolding mode: clone, editorial, or starter.")
@@ -475,13 +475,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_scaf.add_argument("--preset", choices=["agency", "blog", "local-business"], default="agency", help="Starter mode preset: agency, blog, or local-business.")
     p_scaf.add_argument("--trailing-slash", choices=["always", "never", "ignore"], default="always", help="Starter mode trailingSlash alignment (default: always).")
     p_scaf_sm = p_scaf.add_mutually_exclusive_group()
-    p_scaf_sm.add_argument("--with-sitemap", dest="with_sitemap", action="store_true", default=None, help="Starter mode: wire @astrojs/sitemap.")
-    p_scaf_sm.add_argument("--no-sitemap", dest="with_sitemap", action="store_false", help="Starter mode: omit @astrojs/sitemap.")
+    p_scaf_sm.add_argument("--with-sitemap", dest="with_sitemap", action="store_true", default=None, help="Wire @astrojs/sitemap and a robots.txt Sitemap line (default: on when --site is given and no --staging-lock).")
+    p_scaf_sm.add_argument("--no-sitemap", dest="with_sitemap", action="store_false", help="Omit @astrojs/sitemap.")
     p_scaf.add_argument("--asset-map", help="Optional asset-map.json from vendor-assets to rewrite URLs longest-first and strip local SRI.")
     p_scaf.add_argument("--decode-cf-email", action="store_true", help="Decode Cloudflare email-protection XOR hex spans/links.")
     p_scaf.add_argument("--staging-lock", action="store_true", help="Inject Triple-Lock staging (robots.txt Disallow, meta noindex, public/_headers X-Robots-Tag).")
     p_scaf.add_argument("--strip-trackers", action="store_true", help="Strip live GA/GTM/Hotjar/Wordfence/reCAPTCHA/Turnstile/Cloudflare scripts.")
-    p_scaf.add_argument("--site", help="Optional canonical site URL for astro.config.mjs.")
+    p_scaf.add_argument("--site", help="Optional canonical site URL for astro.config.mjs; also turns on @astrojs/sitemap and the robots.txt Sitemap line unless --no-sitemap or --staging-lock.")
     p_scaf.add_argument("--apply", action="store_true", help="Write planned project files to disk (requires --confirm-plan).")
     p_scaf.add_argument("--confirm-plan", help="Required SHA-256 plan digest from preview output when --apply is set.")
     p_scaf.add_argument("--overwrite", action="store_true", help="Overwrite existing files when --apply is set.")
@@ -576,7 +576,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ing.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_ing.set_defaults(func=cmd_ingest)
 
-    p_lookup = sub.add_parser("docs-lookup", help="Search local Astro v7.4 MDX snapshot and operational runbooks, or list verified upstream live doc endpoints.")
+    p_lookup = sub.add_parser("docs-lookup", help="Search local Astro v7.5 MDX snapshot and operational runbooks, or list verified upstream live doc endpoints.")
     p_lookup.add_argument("query", nargs="?", help="Search query (e.g. 'wordpress', 'fonts', 'content collections', 'is:inline', 'trailingSlash').")
     p_lookup.add_argument("--list", dest="list_all", action="store_true", help="List all vendored official MDX pages and operational runbooks.")
     p_lookup.add_argument("--live-locations", action="store_true", help="Show verified upstream URLs and commands for checking the latest Astro docs and releases.")

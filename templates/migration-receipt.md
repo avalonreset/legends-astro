@@ -3,7 +3,7 @@
 - **Date:** YYYY-MM-DD
 - **Project path:** `<project-root>`
 - **Source input:** `<source-path-or-url>`
-- **Astro version:** `<7.4.2 | 7.3.1>`
+- **Astro version:** `<7.5.3 | 7.5.x>`
 - **Node runtime:** `<node -v>`
 
 ## 1. Pre-migration contract (`source-audit`)
