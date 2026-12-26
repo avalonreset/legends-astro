@@ -7,6 +7,8 @@
 [![docs](https://img.shields.io/badge/astro%20docs-vendored%20mdx%20%2B%20runbooks-000000?style=flat-square&labelColor=000000&color=ff0000)](vendor/astro-docs/manifest.json)
 [![license](https://img.shields.io/github/license/avalonreset/legends-astro?label=license&style=flat-square&labelColor=000000&color=666666)](LICENSE)
 
+[![CTO Legends Module](https://img.shields.io/badge/cto--legends-module%20spec%20%26%20handoff-ff0000?style=flat-square&labelColor=000000)](https://cto-legends.com/modules/legends-astro) **Live module spec & agent handoff:** [cto-legends.com/modules/legends-astro](https://cto-legends.com/modules/legends-astro) | **Free AI readiness grader:** [cto-legends.com/grade](https://cto-legends.com/grade)
+
 **`legends-astro` gives coding agents the full Astro lifecycle for client sites: start a new site, migrate an existing one, publish after launch, and check every build for regressions before it ships.**
 
 It migrates Next.js, Nuxt, Gatsby, Vite or Create React App, Docusaurus, Hugo, Jekyll, Eleventy, SvelteKit, WordPress, Webflow and plain HTML sites to Astro. It localizes remote assets in two passes, previews every scaffold before it touches disk, publishes and safely updates articles after launch, and checks the built `dist/` against a regression manifest and a Playwright Visual Digital Twin diff. Offline search of the official Astro docs is built in, and [`legends-firecrawl`](https://github.com/avalonreset/legends-firecrawl) is an optional pairing for sites behind a WAF or a JavaScript shell.
